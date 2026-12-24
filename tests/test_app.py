@@ -35,3 +35,24 @@ def test_form_fields_match_engine_inputs():
     form = set(re.findall(r'name="([a-z_]+)"', html)) - {"description", "viewport"}
     inputs = set(re.findall(r"^  ([a-z_]+):\s+(?:num|int|choice)\(", engine, re.M))
     assert form == inputs - {"start_year"}
+
+
+def test_page_has_both_steps_and_editor():
+    r = client().get("/")
+    for marker in (b'id="startView"', b'id="analysisView"', b'id="editor"', b'id="btnAnalyze"',
+                   b'id="btnRecalc"', b'id="btnReset"', b'id="chips"', b'role="tablist"'):
+        assert marker in r.data
+    for tab in (b"overview", b"networth", b"costs", b"loan", b"taxes", b"years"):
+        assert b'id="panel-' + tab + b'"' in r.data
+
+
+def test_every_id_used_in_app_js_exists():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "app"
+    js = (root / "static/js/app.js").read_text(encoding="utf-8")
+    html = (root / "templates/index.html").read_text(encoding="utf-8")
+    ids = set(re.findall(r"\$\('([A-Za-z0-9_]+)'\)", js))
+    ids |= {i for _, i in re.findall(r"SLIDERS|(\[')(lbl_[a-z]+)'", js) if i}
+    missing = [i for i in ids if f'id="{i}"' not in html]
+    assert not missing, missing

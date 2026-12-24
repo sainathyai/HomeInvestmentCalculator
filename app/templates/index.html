@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HomeDecide — Buy vs Rent Calculator</title>
   <meta name="description" content="Should you buy or rent? Run the numbers with HomeDecide — a free calculator that models true cost of ownership, equity growth, and break-even year for any home price and market." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M14 3L3 12h3v11h6v-7h4v7h6V12h3L14 3z' fill='%23007a6a'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
@@ -12,286 +13,333 @@
 <body>
   <!-- NAV -->
   <nav class="navbar">
-    <div class="nav-brand">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><path d="M14 3L3 12h3v11h6v-7h4v7h6V12h3L14 3z" fill="currentColor"/></svg>
+    <a class="nav-brand" href="/" id="brandLink">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 3L3 12h3v11h6v-7h4v7h6V12h3L14 3z" fill="currentColor"/></svg>
       <span>HomeDecide</span>
-    </div>
+    </a>
     <div class="nav-actions">
-      <button class="btn-icon" id="themeToggle" title="Toggle theme">
+      <button type="button" class="btn-ghost hidden" id="btnStartOver">Start over</button>
+      <button type="button" class="btn-icon" id="themeToggle" title="Toggle theme" aria-label="Toggle dark mode">
         <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       </button>
     </div>
   </nav>
 
-  <!-- HERO -->
-  <header class="hero">
-    <h1>Buy vs Rent Calculator</h1>
-    <p>Model every financial factor and find out which option truly builds more wealth over time.</p>
-  </header>
+  <main>
+    <!-- ── STEP 1: START FORM ── -->
+    <section class="start-view" id="startView">
+      <header class="hero">
+        <h1>Should you buy or rent?</h1>
+        <p>Enter the basics, then press Analyze. Every other cost has a sensible default you can change under Advanced.</p>
+      </header>
+      <div class="start-card" id="formHomeStart">
 
-  <!-- MAIN LAYOUT -->
-  <main class="layout">
-    <!-- ── INPUTS PANEL ── -->
-    <aside class="inputs-panel">
       <form id="calcForm" novalidate>
+        <div class="form-error hidden" id="formError" role="alert"></div>
 
-        <section class="input-section open">
-          <h3 class="section-toggle">🏡 Home & Loan <span class="chevron">▾</span></h3>
-          <div class="section-body">
+        <!-- Essentials -->
+        <fieldset class="form-group">
+          <legend>Home and loan</legend>
+          <div class="grid-2">
             <div class="field">
-              <label>Home Price</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="home_price" value="350000" min="50000" max="5000000" step="5000" /></div>
+              <label for="f_home_price">Home price</label>
+              <div class="input-prefix"><span>$</span><input id="f_home_price" type="number" name="home_price" value="350000" min="10000" max="20000000" step="5000" inputmode="decimal" /></div>
             </div>
             <div class="field">
-              <label>Down Payment <span class="val-label" id="lbl_down">20%</span></label>
-              <input type="range" name="down_payment_pct" min="0" max="50" value="20" step="1" />
+              <label for="f_down">Down payment <span class="val-label" id="lbl_down">20%</span></label>
+              <input id="f_down" type="range" name="down_payment_pct" min="0" max="100" value="20" step="1" />
+              <p class="field-hint" id="hintDown"></p>
             </div>
             <div class="field">
-              <label>Mortgage Rate <span class="val-label" id="lbl_rate">6.4%</span></label>
-              <input type="range" name="mortgage_rate" min="2" max="12" value="6.4" step="0.1" />
+              <label for="f_rate">Mortgage rate</label>
+              <div class="input-prefix suffix"><input id="f_rate" type="number" name="mortgage_rate" value="6.4" min="0" max="20" step="0.01" inputmode="decimal" /><span>%</span></div>
             </div>
             <div class="field">
-              <label>Loan Term</label>
-              <select name="loan_years">
+              <label for="f_term">Loan term</label>
+              <select id="f_term" name="loan_years">
                 <option value="10">10 years</option>
                 <option value="15">15 years</option>
                 <option value="20">20 years</option>
                 <option value="30" selected>30 years</option>
               </select>
             </div>
-            <div class="field" id="pmiField">
-              <label>PMI Rate <span class="val-label" id="lbl_pmi">0.5%</span></label>
-              <input type="range" name="pmi_rate" min="0" max="2" value="0.5" step="0.1" />
-              <p class="field-hint">Only when you put down less than 20%</p>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-group">
+          <legend>Renting instead</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="f_rent">Monthly rent for a similar home</label>
+              <div class="input-prefix"><span>$</span><input id="f_rent" type="number" name="monthly_rent" value="2200" min="1" max="100000" step="50" inputmode="decimal" /></div>
             </div>
-            <div class="field" id="pmiRemovalField">
-              <label>PMI Ends</label>
-              <select name="pmi_removal">
-                <option value="78" selected>Automatically at 78% of price</option>
-                <option value="80">On request at 80% of price</option>
-              </select>
+            <div class="field">
+              <label for="f_years">How long you plan to stay <span class="val-label" id="lbl_years">30 yrs</span></label>
+              <input id="f_years" type="range" name="years" min="1" max="50" value="30" step="1" />
             </div>
           </div>
-        </section>
+        </fieldset>
 
-        <section class="input-section">
-          <h3 class="section-toggle">💰 Ownership Costs <span class="chevron">▾</span></h3>
-          <div class="section-body">
+        <fieldset class="form-group">
+          <legend>Your taxes</legend>
+          <div class="grid-2">
             <div class="field">
-              <label>Property Tax Rate <span class="val-label" id="lbl_ptax">3.0%</span></label>
-              <input type="range" name="property_tax_rate" min="0" max="5" value="3.0" step="0.1" />
+              <label for="f_income">Household income ($/yr)</label>
+              <div class="input-prefix"><span>$</span><input id="f_income" type="number" name="income" value="100000" min="0" max="10000000" step="5000" inputmode="decimal" /></div>
             </div>
             <div class="field">
-              <label>Assessment Cap <span class="val-label" id="lbl_acap">None</span></label>
-              <input type="range" name="assessment_cap_pct" min="0" max="20" value="0" step="1" />
-              <p class="field-hint">Most the taxed value can rise per year (a homestead cap). 0 = follows home value.</p>
-            </div>
-            <div class="field">
-              <label>Home Insurance ($/yr)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="home_insurance_yr" value="3000" min="0" max="100000" step="100" /></div>
-            </div>
-            <div class="field">
-              <label>Insurance Growth <span class="val-label" id="lbl_insg">3.0%</span></label>
-              <input type="range" name="insurance_inflation" min="0" max="15" value="3.0" step="0.1" />
-              <p class="field-hint">Home and renters insurance, per year</p>
-            </div>
-            <div class="field">
-              <label>HOA Fee ($/mo)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="hoa_monthly" value="100" min="0" max="10000" step="10" /></div>
-            </div>
-            <div class="field">
-              <label>HOA &amp; Utilities Growth <span class="val-label" id="lbl_hoag">3.0%</span></label>
-              <input type="range" name="hoa_inflation" min="0" max="15" value="3.0" step="0.1" />
-            </div>
-            <div class="field">
-              <label>Maintenance <span class="val-label" id="lbl_maint">1.0%</span></label>
-              <input type="range" name="maintenance_pct" min="0" max="3" value="1.0" step="0.1" />
-              <p class="field-hint">% of home value per year</p>
-            </div>
-            <div class="field">
-              <label>Extra Utilities vs Renting ($/mo)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="utilities_premium" value="0" min="0" max="1000" step="10" /></div>
-            </div>
-          </div>
-        </section>
-
-        <section class="input-section">
-          <h3 class="section-toggle">🏢 Rental Costs <span class="chevron">▾</span></h3>
-          <div class="section-body">
-            <div class="field">
-              <label>Monthly Rent</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="monthly_rent" value="2200" min="500" max="20000" step="50" /></div>
-            </div>
-            <div class="field">
-              <label>Rent Inflation <span class="val-label" id="lbl_rinf">3.0%</span></label>
-              <input type="range" name="rent_inflation" min="0" max="10" value="3.0" step="0.1" />
-            </div>
-            <div class="field">
-              <label>Renters Insurance ($/yr)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="renters_insurance_yr" value="250" min="0" max="2000" step="50" /></div>
-            </div>
-          </div>
-        </section>
-
-        <section class="input-section">
-          <h3 class="section-toggle">📈 Market Assumptions <span class="chevron">▾</span></h3>
-          <div class="section-body">
-            <div class="field">
-              <label>Home Appreciation <span class="val-label" id="lbl_appr">3.5%</span></label>
-              <input type="range" name="home_appreciation" min="0" max="10" value="3.5" step="0.1" />
-            </div>
-            <div class="field">
-              <label>Investment Return <span class="val-label" id="lbl_inv">7.0%</span></label>
-              <input type="range" name="invest_return" min="0" max="15" value="7.0" step="0.1" />
-            </div>
-            <div class="field">
-              <label>Closing Costs (Buy) <span class="val-label" id="lbl_close">3.0%</span></label>
-              <input type="range" name="closing_costs_pct" min="0" max="5" value="3.0" step="0.1" />
-            </div>
-            <div class="field">
-              <label>Selling Costs <span class="val-label" id="lbl_sell">7.0%</span></label>
-              <input type="range" name="selling_costs_pct" min="0" max="10" value="7.0" step="0.1" />
-            </div>
-          </div>
-        </section>
-
-        <section class="input-section">
-          <h3 class="section-toggle">🧾 Tax Information <span class="chevron">▾</span></h3>
-          <div class="section-body">
-            <div class="field">
-              <label>Filing Status</label>
-              <select name="filing_status">
+              <label for="f_status">Filing status</label>
+              <select id="f_status" name="filing_status">
                 <option value="single" selected>Single</option>
-                <option value="married_jointly">Married Filing Jointly</option>
-                <option value="married_separately">Married Filing Separately</option>
-                <option value="head_of_household">Head of Household</option>
+                <option value="married_jointly">Married filing jointly</option>
+                <option value="married_separately">Married filing separately</option>
+                <option value="head_of_household">Head of household</option>
               </select>
             </div>
-            <div class="field">
-              <label>Annual Gross Income</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="income" value="100000" min="0" max="10000000" step="5000" /></div>
-            </div>
-            <div class="field">
-              <label>State &amp; Local Income Tax ($/yr)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="state_income_tax" value="0" min="0" max="1000000" step="500" /></div>
-              <p class="field-hint">Shares the SALT cap with property tax. 0 if your state has none.</p>
-            </div>
-            <div class="field">
-              <label>Other Itemized Deductions ($/yr)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="other_itemized" value="0" min="0" max="1000000" step="500" /></div>
-              <p class="field-hint">Charity and similar. Counts for both buyer and renter.</p>
-            </div>
-            <p class="field-hint">2026 federal rules: brackets, SALT cap, $750k interest limit.</p>
           </div>
-        </section>
+        </fieldset>
 
-        <section class="input-section">
-          <h3 class="section-toggle">⏱ Time Horizon <span class="chevron">▾</span></h3>
-          <div class="section-body">
-            <div class="field">
-              <label>Years to Simulate <span class="val-label" id="lbl_years">30 yrs</span></label>
-              <input type="range" name="years" min="5" max="40" value="30" step="1" />
+        <!-- Advanced -->
+        <details class="advanced" id="advanced">
+          <summary>Advanced <span class="adv-count" id="advCount"></span></summary>
+
+          <fieldset class="form-group">
+            <legend>Buying costs</legend>
+            <div class="grid-2">
+              <div class="field" id="pmiField">
+                <label for="f_pmi">PMI rate <span class="val-label" id="lbl_pmi">0.5%</span></label>
+                <input id="f_pmi" type="range" name="pmi_rate" min="0" max="3" value="0.5" step="0.1" />
+                <p class="field-hint">Yearly, as % of the loan. Only when you put down less than 20%.</p>
+              </div>
+              <div class="field" id="pmiRemovalField">
+                <label for="f_pmiend">PMI ends</label>
+                <select id="f_pmiend" name="pmi_removal">
+                  <option value="78" selected>Automatically at 78% of price</option>
+                  <option value="80">On request at 80% of price</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f_close">Closing costs <span class="val-label" id="lbl_close">3.0%</span></label>
+                <input id="f_close" type="range" name="closing_costs_pct" min="0" max="10" value="3.0" step="0.1" />
+                <p class="field-hint">Paid when you buy, as % of price.</p>
+              </div>
+              <div class="field">
+                <label for="f_sell">Selling costs <span class="val-label" id="lbl_sell">7.0%</span></label>
+                <input id="f_sell" type="range" name="selling_costs_pct" min="0" max="15" value="7.0" step="0.1" />
+                <p class="field-hint">Agent fees and costs when you sell.</p>
+              </div>
             </div>
-          </div>
-        </section>
+          </fieldset>
 
-        <button type="submit" class="btn-calculate">Calculate</button>
+          <fieldset class="form-group">
+            <legend>Owning costs</legend>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f_ptax">Property tax rate <span class="val-label" id="lbl_ptax">3.0%</span></label>
+                <input id="f_ptax" type="range" name="property_tax_rate" min="0" max="10" value="3.0" step="0.1" />
+                <p class="field-hint">Yearly, as % of the taxed value.</p>
+              </div>
+              <div class="field">
+                <label for="f_acap">Assessment cap <span class="val-label" id="lbl_acap">None</span></label>
+                <input id="f_acap" type="range" name="assessment_cap_pct" min="0" max="20" value="0" step="1" />
+                <p class="field-hint">Most the taxed value can rise per year. None = follows home value.</p>
+              </div>
+              <div class="field">
+                <label for="f_ins">Home insurance ($/yr)</label>
+                <div class="input-prefix"><span>$</span><input id="f_ins" type="number" name="home_insurance_yr" value="3000" min="0" max="100000" step="100" /></div>
+              </div>
+              <div class="field">
+                <label for="f_insg">Insurance growth <span class="val-label" id="lbl_insg">3.0%</span></label>
+                <input id="f_insg" type="range" name="insurance_inflation" min="0" max="15" value="3.0" step="0.1" />
+                <p class="field-hint">Home and renters insurance, per year.</p>
+              </div>
+              <div class="field">
+                <label for="f_hoa">HOA fee ($/mo)</label>
+                <div class="input-prefix"><span>$</span><input id="f_hoa" type="number" name="hoa_monthly" value="100" min="0" max="10000" step="10" /></div>
+              </div>
+              <div class="field">
+                <label for="f_hoag">HOA and utilities growth <span class="val-label" id="lbl_hoag">3.0%</span></label>
+                <input id="f_hoag" type="range" name="hoa_inflation" min="0" max="15" value="3.0" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="f_maint">Maintenance <span class="val-label" id="lbl_maint">1.0%</span></label>
+                <input id="f_maint" type="range" name="maintenance_pct" min="0" max="5" value="1.0" step="0.1" />
+                <p class="field-hint">Yearly, as % of home value.</p>
+              </div>
+              <div class="field">
+                <label for="f_util">Extra utilities vs renting ($/mo)</label>
+                <div class="input-prefix"><span>$</span><input id="f_util" type="number" name="utilities_premium" value="0" min="0" max="5000" step="10" /></div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-group">
+            <legend>Renting costs</legend>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f_rinf">Rent growth <span class="val-label" id="lbl_rinf">3.0%</span></label>
+                <input id="f_rinf" type="range" name="rent_inflation" min="0" max="15" value="3.0" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="f_rins">Renters insurance ($/yr)</label>
+                <div class="input-prefix"><span>$</span><input id="f_rins" type="number" name="renters_insurance_yr" value="250" min="0" max="10000" step="50" /></div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-group">
+            <legend>Taxes</legend>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f_salt">State and local income tax ($/yr)</label>
+                <div class="input-prefix"><span>$</span><input id="f_salt" type="number" name="state_income_tax" value="0" min="0" max="1000000" step="500" /></div>
+                <p class="field-hint">Shares the SALT cap with property tax. 0 if your state has none.</p>
+              </div>
+              <div class="field">
+                <label for="f_other">Other itemized deductions ($/yr)</label>
+                <div class="input-prefix"><span>$</span><input id="f_other" type="number" name="other_itemized" value="0" min="0" max="1000000" step="500" /></div>
+                <p class="field-hint">Charity and similar. Counts for buyer and renter.</p>
+              </div>
+            </div>
+            <p class="field-hint">2026 federal rules: brackets, SALT cap, $750k interest limit, PMI deduction.</p>
+          </fieldset>
+
+          <fieldset class="form-group">
+            <legend>Market</legend>
+            <div class="grid-2">
+              <div class="field">
+                <label for="f_appr">Home appreciation <span class="val-label" id="lbl_appr">3.5%</span></label>
+                <input id="f_appr" type="range" name="home_appreciation" min="-10" max="20" value="3.5" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="f_inv">Investment return <span class="val-label" id="lbl_inv">7.0%</span></label>
+                <input id="f_inv" type="range" name="invest_return" min="-10" max="20" value="7.0" step="0.1" />
+                <p class="field-hint">What savings earn when invested, per year.</p>
+              </div>
+            </div>
+          </fieldset>
+        </details>
+
+        <button type="submit" class="btn-primary btn-analyze" id="btnAnalyze">Analyze</button>
       </form>
-    </aside>
 
-    <!-- ── RESULTS PANEL ── -->
-    <section class="results-panel" id="resultsPanel">
-      <!-- Empty state -->
-      <div class="empty-state" id="emptyState">
-        <svg width="64" height="64" viewBox="0 0 64 64" fill="none"><path d="M32 8L8 26h6v24h12v-14h8v14h12V26h6L32 8z" fill="var(--accent)" opacity=".15"/><path d="M32 8L8 26h6v24h12v-14h8v14h12V26h6L32 8z" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/></svg>
-        <h3>Configure your scenario</h3>
-        <p>Adjust the parameters on the left and click <strong>Calculate</strong> to see the full financial analysis.</p>
+      </div>
+    </section>
+
+    <!-- ── STEP 2: ANALYSIS ── -->
+    <section class="analysis-view hidden" id="analysisView" aria-live="polite">
+      <div class="verdict" id="advantageBanner"></div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-label">Monthly payment (P&amp;I)</div>
+          <div class="metric-value" id="mMonthlyPI">—</div>
+        </div>
+        <div class="metric-card highlight-buy">
+          <div class="metric-label" id="lblBuyNW">Buy net worth</div>
+          <div class="metric-value" id="mBuyNW">—</div>
+        </div>
+        <div class="metric-card highlight-rent">
+          <div class="metric-label" id="lblRentNW">Rent net worth</div>
+          <div class="metric-value" id="mRentNW">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Break-even</div>
+          <div class="metric-value" id="mBreakeven">—</div>
+        </div>
       </div>
 
-      <!-- Results (hidden until calculated) -->
-      <div class="results-content hidden" id="resultsContent">
+      <div class="inputs-strip">
+        <div class="chips" id="chips"></div>
+        <button type="button" class="btn-secondary" id="btnEdit">Edit inputs</button>
+      </div>
 
-        <!-- Summary Cards -->
-        <div class="summary-banner" id="advantageBanner"></div>
+      <div class="tabs" role="tablist" aria-label="Analysis sections">
+        <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" data-tab="overview">Overview</button>
+        <button type="button" role="tab" id="tab-networth" aria-controls="panel-networth" data-tab="networth">Net worth</button>
+        <button type="button" role="tab" id="tab-costs" aria-controls="panel-costs" data-tab="costs">Monthly costs</button>
+        <button type="button" role="tab" id="tab-loan" aria-controls="panel-loan" data-tab="loan">Loan</button>
+        <button type="button" role="tab" id="tab-taxes" aria-controls="panel-taxes" data-tab="taxes">Taxes</button>
+        <button type="button" role="tab" id="tab-years" aria-controls="panel-years" data-tab="years">Year by year</button>
+      </div>
 
+      <div class="tab-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
         <div class="metrics-grid">
-          <div class="metric-card">
-            <div class="metric-label">Monthly P&I</div>
-            <div class="metric-value" id="mMonthlyPI">—</div>
-          </div>
-          <div class="metric-card highlight-buy">
-            <div class="metric-label" id="lblBuyNW">Buy Net Worth</div>
-            <div class="metric-value" id="mBuyNW">—</div>
-          </div>
-          <div class="metric-card highlight-rent">
-            <div class="metric-label" id="lblRentNW">Rent Net Worth</div>
-            <div class="metric-value" id="mRentNW">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Advantage</div>
-            <div class="metric-value" id="mAdvantage">—</div>
-          </div>
+          <div class="metric-card"><div class="metric-label">Total interest</div><div class="metric-value small" id="mTotalInterest">—</div></div>
+          <div class="metric-card"><div class="metric-label">Final home value</div><div class="metric-value small" id="mFinalHome">—</div></div>
+          <div class="metric-card"><div class="metric-label" title="Federal tax saved by owning, compared with renting">Total tax savings</div><div class="metric-value small" id="mTaxSavings">—</div></div>
+          <div class="metric-card"><div class="metric-label">Total PMI paid</div><div class="metric-value small" id="mPMI">—</div></div>
         </div>
+        <div class="chart-full"><canvas id="chartOverview"></canvas></div>
+        <ul class="takeaways" id="takeaways"></ul>
+      </div>
 
-        <div class="metrics-grid metrics-grid-4">
-          <div class="metric-card">
-            <div class="metric-label">Total Interest</div>
-            <div class="metric-value small" id="mTotalInterest">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Final Home Value</div>
-            <div class="metric-value small" id="mFinalHome">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label" title="Federal tax saved by owning, compared with renting">Total Tax Savings</div>
-            <div class="metric-value small" id="mTaxSavings">—</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-label">Total PMI Paid</div>
-            <div class="metric-value small" id="mPMI">—</div>
-          </div>
-        </div>
-
-        <p class="tax-note" id="taxNote"></p>
-
-        <!-- Charts -->
-        <h2 class="section-title">Net Worth Comparison</h2>
+      <div class="tab-panel" role="tabpanel" id="panel-networth" aria-labelledby="tab-networth" hidden>
         <div class="chart-full"><canvas id="chartNetWorth"></canvas></div>
+        <div class="chart-full"><canvas id="chartHomeVsMortgage"></canvas></div>
+        <p class="panel-note">Buyer net worth = home value − loan balance − selling costs + money invested from months when owning cost less than renting. Renter net worth = the down payment and closing costs invested, plus the monthly difference whenever renting cost less.</p>
+      </div>
 
-        <h2 class="section-title">Detailed Analysis</h2>
-        <div class="chart-grid">
-          <div class="chart-card"><canvas id="chartHomeVsMortgage"></canvas></div>
-          <div class="chart-card"><canvas id="chartMonthlyCosts"></canvas></div>
-          <div class="chart-card"><canvas id="chartCumulative"></canvas></div>
-          <div class="chart-card"><canvas id="chartTaxPMI"></canvas></div>
+      <div class="tab-panel" role="tabpanel" id="panel-costs" aria-labelledby="tab-costs" hidden>
+        <div class="chart-full"><canvas id="chartMonthlyCosts"></canvas></div>
+        <div class="chart-full"><canvas id="chartCostBreakdown"></canvas></div>
+      </div>
+
+      <div class="tab-panel" role="tabpanel" id="panel-loan" aria-labelledby="tab-loan" hidden>
+        <div class="metrics-grid">
+          <div class="metric-card"><div class="metric-label">Loan amount</div><div class="metric-value small" id="mLoan">—</div></div>
+          <div class="metric-card"><div class="metric-label">Down payment + closing</div><div class="metric-value small" id="mUpfront">—</div></div>
+          <div class="metric-card"><div class="metric-label" id="lblLoanInterest">Interest paid</div><div class="metric-value small" id="mLoanInterest">—</div></div>
+          <div class="metric-card"><div class="metric-label">Paid off</div><div class="metric-value small" id="mPayoff">—</div></div>
         </div>
+        <div class="chart-full"><canvas id="chartInterestPrincipal"></canvas></div>
+        <div class="chart-full"><canvas id="chartCumulative"></canvas></div>
+      </div>
 
-        <!-- Annual Tables -->
-        <h2 class="section-title">Annual Breakdown</h2>
+      <div class="tab-panel" role="tabpanel" id="panel-taxes" aria-labelledby="tab-taxes" hidden>
+        <p class="tax-note" id="taxNote"></p>
+        <div class="chart-full"><canvas id="chartTaxPMI"></canvas></div>
+        <div class="table-wrapper">
+          <h4>Federal tax, year by year</h4>
+          <div class="table-scroll"><table id="taxTable"></table></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" role="tabpanel" id="panel-years" aria-labelledby="tab-years" hidden>
         <div class="tables-grid">
           <div class="table-wrapper">
-            <h4>Buyer Annual Costs</h4>
+            <h4>Buyer yearly costs</h4>
             <div class="table-scroll"><table id="buyerTable"></table></div>
           </div>
           <div class="table-wrapper">
-            <h4>Renter Annual Costs</h4>
+            <h4>Renter yearly costs</h4>
             <div class="table-scroll"><table id="renterTable"></table></div>
           </div>
         </div>
-
-        <!-- Export -->
         <div class="export-bar">
-          <button class="btn-export" id="btnExportCSV">⬇ Download CSV</button>
-          <button class="btn-export" id="btnExportTXT">⬇ Download Report</button>
+          <button type="button" class="btn-export" id="btnExportCSV">Download CSV</button>
+          <button type="button" class="btn-export" id="btnExportTXT">Download report</button>
         </div>
-
       </div>
-
-      <!-- Loading -->
-      <div class="form-error hidden" id="formError" role="alert"></div>
     </section>
   </main>
+
+  <!-- ── EDIT PANEL (the form moves here after the first analysis) ── -->
+  <div class="scrim hidden" id="scrim"></div>
+  <aside class="editor" id="editor" role="dialog" aria-modal="true" aria-labelledby="editorTitle" hidden>
+    <header class="editor-head">
+      <h2 id="editorTitle">Edit inputs</h2>
+      <button type="button" class="btn-icon" id="btnCloseEditor" aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </header>
+    <div class="editor-body" id="formHomeEditor"></div>
+    <footer class="editor-foot">
+      <button type="button" class="btn-secondary" id="btnReset" disabled>Reset</button>
+      <button type="submit" form="calcForm" class="btn-primary" id="btnRecalc" disabled>Recalculate</button>
+    </footer>
+  </aside>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>

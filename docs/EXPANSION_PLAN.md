@@ -1,6 +1,6 @@
 # HomeDecide: Review and Expansion Plan
 
-Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
+Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
 
 ## 1. Fixed in this pass
 
@@ -64,7 +64,19 @@ Planned items:
 7. Validate inputs (ranges, types). Return field-level errors shown next to the input.
 8. Tests for each rule against hand-worked cases.
 
-### Phase 2: New layout (form first, then analysis)
+### Phase 2: New layout (form first, then analysis). Done 2026-12-24
+
+**Status:** done. One form serves both steps: it starts centred on the page and moves into the Edit inputs panel after the first analysis. Address-bar logic lives in `app/static/js/state.js` (tested in `tests/js/state.test.js`). Tests: `npm test` (43) and `python -m pytest` (6).
+
+What was added beyond the plan below:
+- **Takeaways** on the Overview tab: year-1 monthly cost against rent, the break-even, tax savings and when PMI ends.
+- **Monthly costs** tab: a stacked chart of where each month of owning goes, with rent as a line.
+- **Loan** tab (the starting point for Phase 3): loan amount, cash up front, interest paid, payoff year, a yearly interest-versus-principal chart and cumulative totals.
+- **Taxes** tab: a year-by-year federal tax table (itemized, standard, SALT cap, interest deducted, bracket, tax saved).
+- The open tab is kept in the link (for example `#loan`), and **Start over** resets to the defaults.
+- Advanced inputs you change show as dashed chips, and the Advanced heading shows how many were changed.
+
+Planned items:
 
 **Step 1: Start form** (first visit, or "Start over")
 - One centred form, no results on screen. Short guided sections: Home and loan, Ownership costs, Rent, Taxes, Market.
