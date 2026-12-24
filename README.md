@@ -27,8 +27,9 @@ Most buy vs rent calculators show you a single number. HomeDecide shows you the 
 | Category | Parameters |
 |---|---|
 | Home | Purchase price, down payment %, mortgage rate, loan term |
-| Costs | Property tax, HOA, maintenance, home insurance, PMI |
+| Costs | Property tax (with optional assessment cap), HOA, maintenance, home insurance, PMI (ends at 78% or 80% of price), each with its own growth rate |
 | Rent | Monthly rent, annual rent inflation, renters insurance |
+| Taxes | Filing status, income, state income tax, other itemized deductions. 2026 federal brackets, SALT cap with phase-down, $750k interest limit, PMI deduction |
 | Market | Home appreciation rate, investment return rate |
 | Scenario | Time horizon (years) |
 
@@ -36,7 +37,8 @@ Most buy vs rent calculators show you a single number. HomeDecide shows you the 
 
 ## Tech Stack
 
-- **Backend:** Python 3.12, Flask, numpy-financial
+- **Engine:** JavaScript, runs in the browser (`app/static/js/engine.js`, `tax.js`)
+- **Server:** Python 3.12, Flask (serves the page only)
 - **Frontend:** Vanilla JS, Chart.js
 - **Infrastructure:** Docker, Google Cloud Run
 
@@ -55,6 +57,10 @@ pip install -r requirements.txt
 # Run
 python run.py
 # → http://localhost:5000
+
+# Tests
+npm test            # engine and tax rules (Node 20+)
+python -m pytest    # page and static files
 ```
 
 ---

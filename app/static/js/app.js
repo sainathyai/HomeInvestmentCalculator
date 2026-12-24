@@ -1,4 +1,4 @@
-'use strict';
+import { analyze } from './engine.js';
 
 // ── Theme ─────────────────────────────────────────────────────────
 const html = document.documentElement;
@@ -19,7 +19,9 @@ const sliderMap = {
   mortgage_rate:       ['lbl_rate',  v => parseFloat(v).toFixed(1) + '%'],
   pmi_rate:            ['lbl_pmi',   v => parseFloat(v).toFixed(1) + '%'],
   property_tax_rate:   ['lbl_ptax',  v => parseFloat(v).toFixed(1) + '%'],
-  property_tax_growth: ['lbl_ptaxg', v => parseFloat(v).toFixed(1) + '%'],
+  assessment_cap_pct:  ['lbl_acap',  v => Number(v) === 0 ? 'None' : v + '%/yr'],
+  insurance_inflation: ['lbl_insg',  v => parseFloat(v).toFixed(1) + '%'],
+  hoa_inflation:       ['lbl_hoag',  v => parseFloat(v).toFixed(1) + '%'],
   maintenance_pct:     ['lbl_maint', v => parseFloat(v).toFixed(1) + '%'],
   rent_inflation:      ['lbl_rinf',  v => parseFloat(v).toFixed(1) + '%'],
   home_appreciation:   ['lbl_appr',  v => parseFloat(v).toFixed(1) + '%'],
@@ -41,8 +43,11 @@ document.querySelectorAll('input[type="range"]').forEach(input => {
 
 // PMI field visibility
 const downSlider = document.querySelector('[name="down_payment_pct"]');
-const pmiField   = document.getElementById('pmiField');
-function togglePMI() { pmiField.style.display = parseFloat(downSlider.value) < 20 ? '' : 'none'; }
+const pmiFields  = ['pmiField', 'pmiRemovalField'].map(id => document.getElementById(id));
+function togglePMI() {
+  const show = parseFloat(downSlider.value) < 20;
+  pmiFields.forEach(f => { f.style.display = show ? '' : 'none'; });
+}
 downSlider.addEventListener('input', togglePMI);
 togglePMI();
 
@@ -67,6 +72,24 @@ function getChartColors() {
     orange: '#F77F00',
   };
 }
+
+// Dashed vertical line at the break-even month. Year k's point sits at index k-1.
+const breakevenLine = {
+  id: 'breakeven',
+  afterDatasetsDraw(chart, _args, opts) {
+    if (!opts || !opts.month) return;
+    const { ctx, chartArea: area, scales: { x } } = chart;
+    const px = x.getPixelForValue(Math.max(0, opts.month / 12 - 1));
+    if (!(px >= area.left && px <= area.right)) return;
+    ctx.save();
+    ctx.strokeStyle = opts.color; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(px, area.top); ctx.lineTo(px, area.bottom); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = opts.color; ctx.font = '600 11px Inter, sans-serif';
+    const text = opts.label, w = ctx.measureText(text).width;
+    ctx.fillText(text, px + 6 + w > area.right ? px - w - 6 : px + 6, area.top + 14);
+    ctx.restore();
+  },
+};
 
 // ── Chart instances ───────────────────────────────────────────────
 let charts = {};
@@ -104,6 +127,7 @@ function renderCharts(r) {
   // Net Worth
   makeChart('chartNetWorth', {
     type: 'line',
+    plugins: [breakevenLine],
     data: {
       labels: yr,
       datasets: [
@@ -115,13 +139,9 @@ function renderCharts(r) {
       ...lineOptions('Net Worth Over Time'),
       plugins: {
         ...lineOptions('Net Worth Over Time').plugins,
-        annotation: r.summary.breakeven_year ? {
-          annotations: { line1: {
-            type: 'line', xMin: r.summary.breakeven_year, xMax: r.summary.breakeven_year,
-            borderColor: c.danger, borderWidth: 1, borderDash: [4, 3],
-            label: { content: `Breakeven yr ${r.summary.breakeven_year}`, display: true, color: c.danger, font: { size: 10 } },
-          }},
-        } : {},
+        breakeven: r.summary.breakeven_month
+          ? { month: r.summary.breakeven_month, color: c.danger, label: `Break-even: year ${r.summary.breakeven_year}` }
+          : null,
       },
     },
   });
@@ -150,7 +170,7 @@ function renderCharts(r) {
         { label: 'Renter Total Cost',data: r.charts.monthly_cost_rent, borderColor: c.rent, fill: false, tension: .3, pointRadius: 0, borderWidth: 2, borderDash: [5,3] },
       ],
     },
-    options: lineOptions('Monthly Total Costs', v => '$' + Math.round(v).toLocaleString()),
+    options: lineOptions('Average Monthly Cost (after tax savings)', v => '$' + Math.round(v).toLocaleString()),
   });
 
   // Cumulative P&I
@@ -235,6 +255,13 @@ function renderResults(r) {
   document.getElementById('mTaxSavings').textContent    = fmtK(s.total_tax_savings);
   document.getElementById('mPMI').textContent           = fmtK(s.total_pmi);
 
+  // Tax note
+  const t1 = r.annual_tax[0];
+  document.getElementById('taxNote').textContent = t1.itemizes
+    ? `Year 1 (${t1.calendar_year}): itemizing beats the $${t1.standard.toLocaleString()} standard deduction, saving ${fmt(t1.saving)} in federal tax `
+      + `(${Math.round(t1.marginal_rate * 100)}% bracket, SALT cap $${t1.salt_cap.toLocaleString()}).`
+    : `Year 1 (${t1.calendar_year}): the $${t1.standard.toLocaleString()} standard deduction is larger than your itemized deductions, so owning saves no federal tax.`;
+
   // Charts
   renderCharts(r);
 
@@ -242,7 +269,7 @@ function renderResults(r) {
   buildTable('buyerTable', r.annual_buyer, [
     ['Year','year',false],['P&I','pi',true],['Prop Tax','property_tax',true],
     ['Insurance','insurance',true],['HOA','hoa',true],['Maintenance','maintenance',true],
-    ['PMI','pmi',true],['Tax Benefit','tax_benefit',true],['Total','total',true],
+    ['PMI','pmi',true],['Tax Savings (−)','tax_benefit',true],['Total','total',true],
   ]);
   buildTable('renterTable', r.annual_renter, [
     ['Year','year',false],['Rent','rent',true],['Insurance','insurance',true],['Total','total',true],
@@ -257,34 +284,41 @@ function renderResults(r) {
 }
 
 // ── Form submit ───────────────────────────────────────────────────
-document.getElementById('calcForm').addEventListener('submit', async e => {
+const form = document.getElementById('calcForm');
+const formError = document.getElementById('formError');
+
+function showErrors(errors) {
+  form.querySelectorAll('.field-error').forEach(el => el.remove());
+  form.querySelectorAll('.field.has-error').forEach(el => el.classList.remove('has-error'));
+  const names = Object.keys(errors);
+  names.forEach(name => {
+    const input = form.elements[name];
+    const field = input && input.closest('.field');
+    if (!field) return;
+    field.classList.add('has-error');
+    field.closest('.input-section')?.classList.add('open');
+    const msg = Object.assign(document.createElement('p'), { className: 'field-error', textContent: errors[name] });
+    field.appendChild(msg);
+  });
+  formError.textContent = names.length ? `Please fix ${names.length === 1 ? 'the highlighted field' : `${names.length} highlighted fields`}.` : '';
+  formError.classList.toggle('hidden', !names.length);
+  if (names.length) form.elements[names[0]]?.focus();
+}
+
+form.addEventListener('submit', e => {
   e.preventDefault();
-  const fd   = new FormData(e.target);
-  const body = Object.fromEntries(fd.entries());
-
-  document.getElementById('emptyState').classList.add('hidden');
-  document.getElementById('resultsContent').classList.add('hidden');
-  document.getElementById('loadingState').classList.remove('hidden');
-
-  try {
-    const res  = await fetch('/api/calculate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Calculation failed');
-    renderResults(data);
-  } catch (err) {
-    alert('Error: ' + err.message);
-    document.getElementById('emptyState').classList.remove('hidden');
-  } finally {
-    document.getElementById('loadingState').classList.add('hidden');
+  const outcome = analyze(Object.fromEntries(new FormData(form).entries()));
+  showErrors(outcome.ok ? {} : outcome.errors);
+  if (!outcome.ok) {
+    document.getElementById('resultsContent').classList.add('hidden');
+    document.getElementById('emptyState').classList.add('hidden');
+    return;
   }
+  renderResults(outcome.result);
 });
 
 // Auto-calculate on load
-document.getElementById('calcForm').dispatchEvent(new Event('submit'));
+form.requestSubmit();
 
 // ── Export CSV ────────────────────────────────────────────────────
 document.getElementById('btnExportCSV').addEventListener('click', () => {
@@ -296,7 +330,7 @@ document.getElementById('btnExportCSV').addEventListener('click', () => {
             r.charts.net_worth_buy[i],r.charts.net_worth_rent[i],
             r.charts.home_value[i],r.charts.mortgage_balance[i]].join(',');
   });
-  const header = 'Year,P&I,PropertyTax,Insurance,HOA,Maintenance,PMI,TaxBenefit,BuyerTotal,Rent,RenterInsurance,RenterTotal,BuyNetWorth,RentNetWorth,HomeValue,MortgageBalance';
+  const header = 'Year,P&I,PropertyTax,Insurance,HOA,Maintenance,PMI,TaxSavings(subtracted),BuyerTotal,Rent,RenterInsurance,RenterTotal,BuyNetWorth,RentNetWorth,HomeValue,MortgageBalance';
   const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' });
   const url  = URL.createObjectURL(blob);
   const a    = Object.assign(document.createElement('a'), { href: url, download: 'homedecide-analysis.csv' });

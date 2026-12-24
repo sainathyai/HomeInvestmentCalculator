@@ -54,6 +54,7 @@
             <div class="field">
               <label>Loan Term</label>
               <select name="loan_years">
+                <option value="10">10 years</option>
                 <option value="15">15 years</option>
                 <option value="20">20 years</option>
                 <option value="30" selected>30 years</option>
@@ -62,7 +63,14 @@
             <div class="field" id="pmiField">
               <label>PMI Rate <span class="val-label" id="lbl_pmi">0.5%</span></label>
               <input type="range" name="pmi_rate" min="0" max="2" value="0.5" step="0.1" />
-              <p class="field-hint">Applies until 20% equity is reached</p>
+              <p class="field-hint">Only when you put down less than 20%</p>
+            </div>
+            <div class="field" id="pmiRemovalField">
+              <label>PMI Ends</label>
+              <select name="pmi_removal">
+                <option value="78" selected>Automatically at 78% of price</option>
+                <option value="80">On request at 80% of price</option>
+              </select>
             </div>
           </div>
         </section>
@@ -75,16 +83,26 @@
               <input type="range" name="property_tax_rate" min="0" max="5" value="3.0" step="0.1" />
             </div>
             <div class="field">
-              <label>Property Tax Growth <span class="val-label" id="lbl_ptaxg">0.0%</span></label>
-              <input type="range" name="property_tax_growth" min="0" max="5" value="0" step="0.1" />
+              <label>Assessment Cap <span class="val-label" id="lbl_acap">None</span></label>
+              <input type="range" name="assessment_cap_pct" min="0" max="20" value="0" step="1" />
+              <p class="field-hint">Most the taxed value can rise per year (a homestead cap). 0 = follows home value.</p>
             </div>
             <div class="field">
               <label>Home Insurance ($/yr)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="home_insurance_yr" value="3000" min="0" max="20000" step="100" /></div>
+              <div class="input-prefix"><span>$</span><input type="number" name="home_insurance_yr" value="3000" min="0" max="100000" step="100" /></div>
+            </div>
+            <div class="field">
+              <label>Insurance Growth <span class="val-label" id="lbl_insg">3.0%</span></label>
+              <input type="range" name="insurance_inflation" min="0" max="15" value="3.0" step="0.1" />
+              <p class="field-hint">Home and renters insurance, per year</p>
             </div>
             <div class="field">
               <label>HOA Fee ($/mo)</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="hoa_monthly" value="100" min="0" max="2000" step="10" /></div>
+              <div class="input-prefix"><span>$</span><input type="number" name="hoa_monthly" value="100" min="0" max="10000" step="10" /></div>
+            </div>
+            <div class="field">
+              <label>HOA &amp; Utilities Growth <span class="val-label" id="lbl_hoag">3.0%</span></label>
+              <input type="range" name="hoa_inflation" min="0" max="15" value="3.0" step="0.1" />
             </div>
             <div class="field">
               <label>Maintenance <span class="val-label" id="lbl_maint">1.0%</span></label>
@@ -152,8 +170,19 @@
             </div>
             <div class="field">
               <label>Annual Gross Income</label>
-              <div class="input-prefix"><span>$</span><input type="number" name="income" value="100000" min="0" max="2000000" step="5000" /></div>
+              <div class="input-prefix"><span>$</span><input type="number" name="income" value="100000" min="0" max="10000000" step="5000" /></div>
             </div>
+            <div class="field">
+              <label>State &amp; Local Income Tax ($/yr)</label>
+              <div class="input-prefix"><span>$</span><input type="number" name="state_income_tax" value="0" min="0" max="1000000" step="500" /></div>
+              <p class="field-hint">Shares the SALT cap with property tax. 0 if your state has none.</p>
+            </div>
+            <div class="field">
+              <label>Other Itemized Deductions ($/yr)</label>
+              <div class="input-prefix"><span>$</span><input type="number" name="other_itemized" value="0" min="0" max="1000000" step="500" /></div>
+              <p class="field-hint">Charity and similar. Counts for both buyer and renter.</p>
+            </div>
+            <p class="field-hint">2026 federal rules: brackets, SALT cap, $750k interest limit.</p>
           </div>
         </section>
 
@@ -215,7 +244,7 @@
             <div class="metric-value small" id="mFinalHome">—</div>
           </div>
           <div class="metric-card">
-            <div class="metric-label">Total Tax Savings</div>
+            <div class="metric-label" title="Federal tax saved by owning, compared with renting">Total Tax Savings</div>
             <div class="metric-value small" id="mTaxSavings">—</div>
           </div>
           <div class="metric-card">
@@ -223,6 +252,8 @@
             <div class="metric-value small" id="mPMI">—</div>
           </div>
         </div>
+
+        <p class="tax-note" id="taxNote"></p>
 
         <!-- Charts -->
         <h2 class="section-title">Net Worth Comparison</h2>
@@ -258,14 +289,11 @@
       </div>
 
       <!-- Loading -->
-      <div class="loading hidden" id="loadingState">
-        <div class="spinner"></div>
-        <p>Calculating…</p>
-      </div>
+      <div class="form-error hidden" id="formError" role="alert"></div>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
