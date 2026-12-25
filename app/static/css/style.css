@@ -375,3 +375,45 @@ tr.row-pin td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   .editor-foot { flex-wrap: wrap; }
   .live-toggle { width: 100%; }
 }
+
+/* ── Scenarios, range of outcomes, report (Phase 5) ── */
+.range-tools { align-items: center; margin-bottom: .4rem; }
+.tool-caption { font-size: .78rem; color: var(--text-muted); }
+.save-msg { font-size: .85rem; color: var(--accent); min-height: 1.2rem; margin: -.4rem 0 .4rem; }
+.save-msg.error { color: #B91C1C; }
+[data-theme="dark"] .save-msg.error { color: #fca5a5; }
+#scenarioName { width: 18rem; }
+.scenario-list { list-style: none; display: grid; gap: .5rem; }
+.scenario { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; }
+.scenario-main { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.scenario-verdict { font-size: .85rem; color: var(--text); }
+.scenario-brief, .scenario-date { font-size: .75rem; color: var(--text-muted); }
+.scenario-actions { display: flex; gap: .35rem; }
+.btn-danger:hover { color: #B91C1C; border-color: #B91C1C; }
+.sub-title { font-size: .85rem; margin: 1rem 0 .4rem; }
+.diff-list { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.diff-list li { font-size: .8rem; padding: .3rem .6rem; border: 1px dashed var(--border); border-radius: 999px; }
+.report { display: none; }
+
+@media (max-width: 640px) {
+  #scenarioName { width: 100%; }
+  .scenario-actions { width: 100%; }
+}
+
+@media print {
+  body > *:not(#report) { display: none !important; }
+  body { background: #fff; color: #111; }
+  .report { display: block; font-size: 10.5pt; color: #111; }
+  .report h1 { font-size: 17pt; margin-bottom: .2rem; }
+  .report h2 { font-size: 12.5pt; margin: 1rem 0 .4rem; }
+  .report .page-break { break-before: page; }
+  .report-meta { color: #555; font-size: 8.5pt; word-break: break-all; }
+  .report-verdict { font-size: 12pt; font-weight: 600; margin: .6rem 0; }
+  .report ul { margin-left: 1.2rem; }
+  .report-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; break-inside: auto; }
+  .report-table th, .report-table td { border-bottom: 1px solid #ddd; padding: 3px 6px; text-align: right; position: static; background: none; color: #111; text-transform: none; letter-spacing: 0; }
+  .report-table th:first-child, .report-table td:first-child { text-align: left; }
+  .report-table tr { break-inside: avoid; }
+  .report-chart { width: 100%; max-width: 900px; display: block; margin: .4rem 0 .8rem; break-inside: avoid; }
+}

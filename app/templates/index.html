@@ -252,6 +252,7 @@
 
       <div class="inputs-strip">
         <div class="chips" id="chips"></div>
+        <button type="button" class="btn-ghost" id="btnCopyLink" title="Copy a link to this analysis">Copy link</button>
         <button type="button" class="btn-secondary" id="btnEdit">Edit inputs</button>
       </div>
 
@@ -262,6 +263,7 @@
         <button type="button" role="tab" id="tab-loan" aria-controls="panel-loan" data-tab="loan">Loan</button>
         <button type="button" role="tab" id="tab-taxes" aria-controls="panel-taxes" data-tab="taxes">Taxes</button>
         <button type="button" role="tab" id="tab-years" aria-controls="panel-years" data-tab="years">Year by year</button>
+        <button type="button" role="tab" id="tab-scenarios" aria-controls="panel-scenarios" data-tab="scenarios">Scenarios</button>
       </div>
 
       <div class="filters" role="group" aria-label="Chart filters">
@@ -304,6 +306,16 @@
       <div class="tab-panel" role="tabpanel" id="panel-networth" aria-labelledby="tab-networth" hidden>
         <div class="chart-full"><div class="chart" id="chartNetWorth"></div></div>
         <div class="chart-full"><div class="chart" id="chartGap"></div></div>
+        <div class="chart-full">
+          <div class="toolbar range-tools">
+            <span class="tool-caption">Yearly ups and downs (standard deviation):</span>
+            <label class="tool tool-inline">Home prices ± <input type="number" id="sdHome" value="5" min="0" max="50" step="0.5" inputmode="decimal"> %</label>
+            <label class="tool tool-inline">Investments ± <input type="number" id="sdInvest" value="15" min="0" max="50" step="0.5" inputmode="decimal"> %</label>
+          </div>
+          <div class="chart" id="chartRange"></div>
+          <p class="tax-note chart-note" id="rangeNote" aria-live="polite"></p>
+          <p class="panel-note">Each run picks a new home appreciation and investment return for every year, spread around your averages by the amounts above. The spreads are assumptions you can change, not forecasts. Same inputs give the same runs.</p>
+        </div>
         <div class="chart-full"><div class="chart" id="chartHomeVsMortgage"></div></div>
         <div class="chart-full">
           <div class="chart" id="chartSensitivity"></div>
@@ -420,8 +432,40 @@
         </div>
         <div class="export-bar">
           <button type="button" class="btn-export" id="btnExportCSV">Download CSV</button>
-          <button type="button" class="btn-export" id="btnExportTXT">Download report</button>
+          <button type="button" class="btn-export" id="btnExportPDF" title="Opens the print dialog; choose Save as PDF">PDF report</button>
+          <button type="button" class="btn-export" id="btnExportTXT">Text summary</button>
         </div>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="panel-scenarios" aria-labelledby="tab-scenarios" hidden>
+        <section class="loan-section" aria-labelledby="hSave">
+          <h3 class="section-title" id="hSave">Save this analysis</h3>
+          <form class="toolbar" id="saveForm">
+            <label class="tool">Name <input type="text" id="scenarioName" maxlength="60" placeholder="e.g. Starter home, 15-year loan" autocomplete="off"></label>
+            <button type="submit" class="btn-primary btn-sm">Save scenario</button>
+          </form>
+          <p class="save-msg" id="saveMsg" aria-live="polite"></p>
+          <p class="panel-note">Scenarios are kept in this browser only. Saving under an existing name replaces it. Each scenario is also a link you can share.</p>
+        </section>
+        <section class="loan-section" aria-labelledby="hSaved">
+          <h3 class="section-title" id="hSaved">Saved scenarios</h3>
+          <p class="panel-note" id="scenarioEmpty">Nothing saved yet.</p>
+          <ul class="scenario-list" id="scenarioList"></ul>
+        </section>
+        <section class="loan-section" aria-labelledby="hCmp">
+          <h3 class="section-title" id="hCmp">Compare two</h3>
+          <div class="toolbar">
+            <label class="tool">A <select id="cmpA"></select></label>
+            <button type="button" class="btn-ghost btn-sm" id="btnSwapCmp" aria-label="Swap A and B">⇄</button>
+            <label class="tool">B <select id="cmpB"></select></label>
+          </div>
+          <p class="panel-note" id="cmpEmpty">Save a scenario to compare it with the current analysis or another scenario.</p>
+          <div id="cmpBody">
+            <div class="table-wrapper"><div class="table-scroll"><table id="cmpTable" class="compare-table"></table></div></div>
+            <h4 class="sub-title">Inputs that differ</h4>
+            <ul class="diff-list" id="cmpInputs"></ul>
+            <div class="chart-full"><div class="chart" id="chartScenarios"></div></div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
@@ -442,6 +486,8 @@
       <button type="submit" form="calcForm" class="btn-primary" id="btnRecalc" disabled>Recalculate</button>
     </footer>
   </aside>
+
+  <div id="report" class="report" aria-hidden="true"></div>
 
   <script src="{{ url_for('static', filename='vendor/echarts/echarts.common.min.js') }}"></script>
   <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>

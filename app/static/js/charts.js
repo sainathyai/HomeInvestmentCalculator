@@ -75,14 +75,18 @@ export function xLabel(x, startYear) {
 
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
-/** Table view for the toolbox: one row per x value, one column per series. */
-function tableView(fmtX, fmtY) {
-  return opt => {
-    const series = opt.series.filter(s => Array.isArray(s.data) && s.data.length);
-    const xs = [...new Set(series.flatMap(s => s.data.map(d => (Array.isArray(d) ? d[0] : d?.value?.[0]))))].filter(v => v != null);
-    const lookup = series.map(s => new Map(s.data.map(d => (Array.isArray(d) ? [d[0], d[1]] : [d.value[0], d.value[1]]))));
-    const head = `<tr><th>${esc(opt.xAxis?.[0]?.name || '')}</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>`;
-    const rows = xs.map(x => `<tr><td>${esc(fmtX(x))}</td>${lookup.map(m => `<td>${m.has(x) && m.get(x) != null ? esc(fmtY(m.get(x))) : ''}</td>`).join('')}</tr>`).join('');
+/** Table view for the toolbox: one row per x value, one column per series (from our series config). */
+function tableView(fmtX, fmtY, cfg, xName) {
+  return () => {
+    const series = cfg.filter(s => s.data?.length);
+    const xs = [...new Set(series.flatMap(s => s.data.map(d => d[0])))].sort((a, b) => a - b);
+    const cell = (s, x) => {
+      const i = s.data.findIndex(d => d[0] === x);
+      if (i < 0 || s.data[i][1] == null) return '';
+      return s.tipText?.[i] ?? fmtY(s.data[i][1]);
+    };
+    const head = `<tr><th>${esc(xName)}</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>`;
+    const rows = xs.map(x => `<tr><td>${esc(fmtX(x))}</td>${series.map(s => `<td>${esc(cell(s, x))}</td>`).join('')}</tr>`).join('');
     return `<div class="dv-wrap"><table class="dv-table">${head}${rows}</table></div>`;
   };
 }
@@ -103,7 +107,9 @@ export function yearOption({
 
   const out = series.map((s, i) => {
     const base = {
-      name: s.name, data: s.data, z: s.z ?? 2, stack: s.stack, emphasis: { focus: 'series' },
+      name: s.name, data: s.data, z: s.z ?? 2, stack: s.stack, emphasis: { focus: s.focus ?? 'series' },
+      // Stack on the series below even when values change sign (the default stacks by sign).
+      ...(s.stack ? { stackStrategy: 'all' } : {}),
       color: s.color,
     };
     if (s.kind === 'bar') {
@@ -112,8 +118,8 @@ export function yearOption({
     return {
       ...base, type: 'line', showSymbol: false, symbolSize: 8, smooth: 0.2,
       // With a visualMap the colour comes from the map, so none is set here.
-      lineStyle: { width: 2, ...(s.color ? { color: s.color } : {}), type: s.dash ? [6, 4] : 'solid' },
-      areaStyle: s.kind === 'area' ? { opacity: s.stack ? 0.85 : 0.18, ...(s.color ? { color: s.color } : {}) } : undefined,
+      lineStyle: { width: s.width ?? 2, ...(s.color ? { color: s.color } : {}), type: s.dash ? [6, 4] : 'solid' },
+      areaStyle: s.kind === 'area' ? { opacity: s.opacity ?? (s.stack ? 0.85 : 0.18), ...(s.color ? { color: s.color } : {}) } : undefined,
       ...(i === 0 && markLines.length ? { markLine: {
         symbol: 'none', silent: true,
         lineStyle: { color: c.ink, type: [4, 3], width: 1 },
@@ -138,13 +144,14 @@ export function yearOption({
     textStyle: { fontFamily: 'Inter, system-ui, sans-serif' },
     aria: { enabled: true },
     title: { text: title, left: 0, top: 0, textStyle: { color: c.ink, fontSize: 13, fontWeight: 600 } },
-    legend: { top: 24, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 8, textStyle: { color: c.text, fontSize: 11 }, selected },
+    legend: { top: 24, left: 0, icon: 'roundRect', itemWidth: 12, itemHeight: 8, textStyle: { color: c.text, fontSize: 11 }, selected,
+      data: series.filter(s => s.legend !== false).map(s => s.name) },
     toolbox: {
       right: 0, top: 0, itemSize: 13, iconStyle: { borderColor: c.text },
       feature: {
         dataView: { readOnly: true, title: 'Table view', lang: ['Table view', 'Close', 'Refresh'],
           backgroundColor: c.surface, textColor: c.ink, buttonColor: '#007a6a',
-          optionToContent: tableView(fmtX, fmt) },
+          optionToContent: tableView(fmtX, fmt, series, xName) },
         saveAsImage: { title: 'Save image', backgroundColor: c.surface, name: (title || 'chart').toLowerCase().replace(/[^a-z0-9]+/g, '-') },
       },
     },
@@ -156,8 +163,12 @@ export function yearOption({
       formatter: ps => {
         if (!ps.length) return '';
         const x = ps[0].value[0];
-        const rows = ps.filter(p => p.value[1] != null && !(hideZero && p.value[1] === 0))
-          .map(p => `${p.marker}${esc(p.seriesName)}: <b>${esc(fmt(p.value[1]))}</b>`);
+        const rows = ps.filter(p => p.value[1] != null && !(hideZero && p.value[1] === 0) && series[p.seriesIndex]?.tip !== false)
+          // A series may give its own tooltip text per point (tipText), e.g. a stacked band's range.
+          .map(p => {
+            const own = series[p.seriesIndex]?.tipText?.[p.dataIndex];
+            return `${p.marker}${esc(p.seriesName)}: <b>${esc(own ?? fmt(p.value[1]))}</b>`;
+          });
         const extra = note ? note(x) : '';
         return `<div class="tip-title">${esc(fmtX(x))}</div>${rows.join('<br>')}${extra ? `<div class="tip-note">${esc(extra)}</div>` : ''}`;
       },

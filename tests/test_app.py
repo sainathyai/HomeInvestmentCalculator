@@ -16,7 +16,8 @@ def test_index_loads_engine_as_module():
 
 def test_scripts_served_as_javascript():
     c = client()
-    for f in ("engine.js", "tax.js", "app.js", "state.js", "loan.js", "loan-ui.js", "charts.js"):
+    for f in ("engine.js", "tax.js", "app.js", "state.js", "loan.js", "loan-ui.js", "charts.js",
+              "outcomes.js", "scenarios.js", "scenarios-ui.js", "report.js"):
         r = c.get(f"/static/js/{f}")
         assert r.status_code == 200
         assert r.mimetype == "text/javascript"
@@ -42,7 +43,7 @@ def test_page_has_both_steps_and_editor():
     for marker in (b'id="startView"', b'id="analysisView"', b'id="editor"', b'id="btnAnalyze"',
                    b'id="btnRecalc"', b'id="btnReset"', b'id="chips"', b'role="tablist"'):
         assert marker in r.data
-    for tab in (b"overview", b"networth", b"costs", b"loan", b"taxes", b"years"):
+    for tab in (b"overview", b"networth", b"costs", b"loan", b"taxes", b"years", b"scenarios"):
         assert b'id="panel-' + tab + b'"' in r.data
 
 
@@ -93,3 +94,10 @@ def test_static_files_revalidate():
     r = client().get("/static/js/app.js")
     cc = r.headers.get("Cache-Control", "")
     assert "max-age=0" in cc or "no-cache" in cc
+
+
+def test_scenarios_report_and_range_present():
+    r = client().get("/")
+    for marker in (b'id="saveForm"', b'id="scenarioList"', b'id="cmpA"', b'id="cmpB"', b'id="chartScenarios"',
+                   b'id="chartRange"', b'id="sdHome"', b'id="btnExportPDF"', b'id="btnCopyLink"', b'id="report"'):
+        assert marker in r.data

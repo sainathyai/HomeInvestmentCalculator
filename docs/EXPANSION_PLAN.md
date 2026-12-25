@@ -1,6 +1,6 @@
 # HomeDecide: Review and Expansion Plan
 
-Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Phase 3 done 2026-12-24. Phase 4 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
+Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Phase 3 done 2026-12-24. Phase 4 done 2026-12-24. Phase 5 done 2026-12-25. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
 
 ## 1. Fixed in this pass
 
@@ -120,7 +120,10 @@ Planned items:
 - **New views:** where each payment goes (stacked area: interest, principal, tax, insurance, HOA, maintenance, PMI), net-worth gap with a shaded area, and a sensitivity chart showing which input moves the result most.
 - Charting library vendored in the app, no runtime CDN.
 
-### Phase 5: Scenarios and sharing
+### Phase 5: Scenarios and sharing. Done 2026-12-25
+
+**Status:** done. A Scenarios tab saves named scenarios in the browser (localStorage, up to 20; saving under an existing name replaces it), opens them, copies each one's link, deletes them, and compares any two (or one with the current analysis): results side by side, the inputs that differ, and a chart of how far buying is ahead in each. "Copy link" next to Edit inputs shares the current analysis. Reports: "PDF report" builds a print layout (key numbers, takeaways, all inputs, three charts, year-by-year table) and opens the print dialog; the CSV now has 22 columns per year. Range of outcomes (Net worth tab): 300 seeded runs with yearly appreciation and returns drawn around your averages (spreads default to 5% and 15%, editable, labelled as assumptions), shown as a middle-80% band with the median run, your averages, and the share of runs where buying ends ahead. Code: `scenarios.js`, `scenarios-ui.js`, `outcomes.js`, `report.js`; the engine takes optional yearly growth paths. Tests: `npm test` (66) and `python -m pytest` (11).
+
 
 - Save named scenarios, compare two side by side.
 - PDF or CSV report of the full analysis.

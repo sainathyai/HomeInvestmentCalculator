@@ -92,8 +92,12 @@ export function analyze(raw) {
   return { ok: true, result: calculate(values) };
 }
 
-/** Run the simulation on validated values (see validate). */
-export function calculate(p) {
+/**
+ * Run the simulation on validated values (see validate).
+ * paths (optional): { home: [...], invest: [...] } yearly growth rates as decimals, one per
+ * year, used instead of the fixed appreciation and return (for the range of outcomes).
+ */
+export function calculate(p, paths = null) {
   const pct = k => p[k] / 100;
   const price = p.home_price;
   const status = p.filing_status;
@@ -146,6 +150,8 @@ export function calculate(p) {
       assessed = capPct > 0 ? Math.min(homeValue, assessed * (1 + capPct)) : homeValue;
     }
     const propertyTaxYr = assessed * pct('property_tax_rate');
+    const gHomeY = paths ? monthlyGrowth(paths.home[y - 1]) : gHome;
+    const gInvestY = paths ? monthlyGrowth(paths.invest[y - 1]) : gInvest;
 
     // Pass 1: the loan and the owner's costs for each month of the year.
     const months = [];
@@ -159,7 +165,7 @@ export function calculate(p) {
       const maintenance = homeValue * pct('maintenance_pct') / 12;
       balanceSum += startBalance;
       balance = Math.max(0, balance - principal);
-      homeValue *= 1 + gHome;
+      homeValue *= 1 + gHomeY;
       yrInterest += interest;
       yrPmi += pmi;
       months.push({ month, interest, principal, pmi, maintenance, hv: homeValue, bal: balance });
@@ -180,8 +186,8 @@ export function calculate(p) {
       const pi = m.interest + m.principal;
       const buyCost = pi + propertyTaxYr / 12 + insuranceYr / 12 + hoa + m.maintenance + m.pmi + utilities - benefit;
       const rentCost = rent + rentersInsYr / 12;
-      renterPortfolio *= 1 + gInvest;
-      buyerPortfolio *= 1 + gInvest;
+      renterPortfolio *= 1 + gInvestY;
+      buyerPortfolio *= 1 + gInvestY;
       if (buyCost > rentCost) renterPortfolio += buyCost - rentCost;
       else buyerPortfolio += rentCost - buyCost;
 
@@ -214,7 +220,7 @@ export function calculate(p) {
     Object.assign(last, { cumInterest, cumPrincipal, propertyTaxYr, pmiYr: yrPmi, taxSaving: tax.saving });
   }
 
-  const breakevenMonth = findBreakeven(p.home_price, loan, monthly, gHome, sellPct);
+  const breakevenMonth = findBreakeven(monthly);
   const yearEnds = monthly.filter((_, i) => (i + 1) % 12 === 0);
   const first = annualTax[0];
   const finalBuy = yearEnds.at(-1).buyNW, finalRent = yearEnds.at(-1).rentNW;
@@ -275,13 +281,8 @@ export function calculate(p) {
 }
 
 // First month after which buying stays ahead to the end. Null if renting ends ahead.
-function findBreakeven(price, loan, monthly, gHome, sellPct) {
-  let value = price, balance = loan, lastBehind = 0;
-  monthly.forEach((m, i) => {
-    balance = Math.max(0, balance - m.principal);
-    value *= 1 + gHome;
-    const buyNW = value - balance - value * sellPct + m.buyerPortfolio;
-    if (buyNW <= m.renterPortfolio) lastBehind = i + 1;
-  });
+function findBreakeven(monthly) {
+  let lastBehind = 0;
+  monthly.forEach((m, i) => { if (m.nwBuy <= m.renterPortfolio) lastBehind = i + 1; });
   return lastBehind === monthly.length ? null : lastBehind + 1;
 }

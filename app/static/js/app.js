@@ -2,6 +2,9 @@ import { analyze, INPUTS } from './engine.js';
 import { palette, draw, resize, disposeAll, setHandlers, yearOption, tornadoOption } from './charts.js';
 import { FORM_FIELDS, toQuery, fromQuery, withDefaults, changedFields, nonDefaultFields } from './state.js';
 import { setupLoan, initLoan, renderLoan } from './loan-ui.js';
+import { setupScenarios, renderScenarios, copy } from './scenarios-ui.js';
+import { printReport } from './report.js';
+import { simulate } from './outcomes.js';
 
 const $ = id => document.getElementById(id);
 const html = document.documentElement;
@@ -238,6 +241,20 @@ function chipText(k, v) {
   }
 }
 
+/** An input's value without its label, for tables and lists. */
+function valueText(k, v) {
+  switch (k) {
+    case 'home_price': case 'income': return fmt(Number(v));
+    case 'down_payment_pct': return `${v}%`;
+    case 'mortgage_rate': return `${Number(v)}%`;
+    case 'loan_years': return `${v} years`;
+    case 'monthly_rent': return `${fmt(Number(v))}/mo`;
+    case 'years': return `${v} years`;
+    case 'filing_status': return STATUS_LABEL[v];
+    default: return chipText(k, v).replace(/^.*?:\s*/, '');
+  }
+}
+
 const chipKeys = values => [...ESSENTIALS, ...nonDefaultFields(values).filter(k => !ESSENTIALS.includes(k))];
 
 function renderChips(values) {
@@ -253,7 +270,7 @@ function renderChips(values) {
 }
 
 // ── Tabs ──────────────────────────────────────────────────────────
-const TABS = ['overview', 'networth', 'costs', 'loan', 'taxes', 'years'];
+const TABS = ['overview', 'networth', 'costs', 'loan', 'taxes', 'years', 'scenarios'];
 let activeTab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 
 function selectTab(name, focus = false) {
@@ -344,6 +361,48 @@ function gapChart(id, r) {
   }), { group: true });
 }
 
+// Range of outcomes: rerun with yearly ups and downs in appreciation and returns.
+let rangeTimer = null;
+function rangeSpread() {
+  const read = id => {
+    const e = $(id), v = Number(e.value), ok = e.value !== '' && v >= 0 && v <= 50;
+    e.closest('.tool').classList.toggle('has-error', !ok);
+    return ok ? v : null;
+  };
+  const home = read('sdHome'), invest = read('sdInvest');
+  return home == null || invest == null ? null : { home, invest };
+}
+
+function rangeChart() {
+  const sd = rangeSpread();
+  if (!lastValues || !sd) { $('rangeNote').textContent = 'Spreads must be between 0 and 50.'; return; }
+  const RUNS = 300;
+  $('rangeNote').textContent = `Running ${RUNS} simulations…`;
+  clearTimeout(rangeTimer);
+  rangeTimer = setTimeout(() => {
+    const r = lastResult, out = simulate(lastValues, { runs: RUNS, homeSd: sd.home, investSd: sd.invest, seed: 1 });
+    const c = palette();
+    const lo = pts(out.p10), mid = pts(out.p50), hi = pts(out.p90);
+    const plain = pts(r.charts.net_worth_buy.map((v, i) => v - r.charts.net_worth_rent[i]));
+    draw('chartRange', yearOption({
+      ...common(r), title: `Range of outcomes: how far buying is ahead${view.real ? ' (today’s dollars)' : ''}`,
+      series: [
+        { name: '10th percentile', data: lo, color: c.series[0], width: 1, stack: 'band', legend: false, tip: false, focus: 'none' },
+        { name: 'Middle 80% of runs', data: hi.map(([x, y], i) => [x, y - lo[i][1]]),
+          tipText: hi.map(([, y], i) => `${fmtK(lo[i][1])} to ${fmtK(y)}`), kind: 'area', stack: 'band', opacity: 0.18, color: c.series[0], width: 1, focus: 'none' },
+        { name: 'Median run', data: mid, color: c.series[0], width: 2.5, z: 4, focus: 'none' },
+        { name: 'Your averages', data: plain, color: c.ink, dash: true, z: 5, focus: 'none' },
+      ],
+    }), { group: true });
+    const pct = Math.round(out.chanceBuyAhead * 100);
+    $('rangeNote').textContent = `In ${pct}% of ${RUNS} runs, buying ends ahead after ${out.years} years. The shaded band holds the middle 80% of runs.`;
+  }, 30);
+}
+['sdHome', 'sdInvest'].forEach(id => $(id).addEventListener('input', () => {
+  clearTimeout(rangeTimer);
+  rangeTimer = setTimeout(rangeChart, 400);
+}));
+
 const SENS = [
   ['home_appreciation', 'Home appreciation', 1, 'pt'],
   ['invest_return', 'Investment return', 1, 'pt'],
@@ -376,6 +435,7 @@ const TAB_RENDER = {
     const c = palette();
     netWorthChart('chartNetWorth', r);
     gapChart('chartGap', r);
+    rangeChart();
     draw('chartHomeVsMortgage', yearOption({
       ...common(r), title: 'Home value, loan balance and equity',
       series: [
@@ -421,6 +481,7 @@ const TAB_RENDER = {
     draw('chartTaxPMI', yearOption({ ...common(r), title: 'Tax savings and PMI by year', series }), { group: true });
   },
   years() {},
+  scenarios() { renderScenarios(); },
 };
 
 function renderTab(name) {
@@ -668,14 +729,25 @@ function download(name, type, text) {
 
 $('btnExportCSV').addEventListener('click', () => {
   const r = lastResult; if (!r) return;
-  const header = 'Year,P&I,PropertyTax,Insurance,HOA,Maintenance,PMI,TaxSavings(subtracted),BuyerTotal,Rent,RenterInsurance,RenterTotal,BuyNetWorth,RentNetWorth,HomeValue,LoanBalance';
+  const cols = ['Year', 'CalendarYear', 'Interest', 'Principal', 'PropertyTax', 'Insurance', 'HOA', 'Utilities', 'Maintenance', 'PMI',
+    'TaxSaved', 'OwningTotal', 'Rent', 'RentersInsurance', 'RentingTotal', 'Itemizes', 'HomeValue', 'LoanBalance', 'Equity',
+    'BuyerInvestments', 'BuyNetWorth', 'RentNetWorth'];
   const rows = r.annual_buyer.map((b, i) => {
-    const rn = r.annual_renter[i];
-    return [b.year, b.pi, b.property_tax, b.insurance, b.hoa, b.maintenance, b.pmi, b.tax_benefit, b.total,
-      rn.rent, rn.insurance, rn.total, r.charts.net_worth_buy[i], r.charts.net_worth_rent[i],
-      r.charts.home_value[i], r.charts.mortgage_balance[i]].join(',');
+    const rn = r.annual_renter[i], t = r.annual_tax[i], c = r.charts;
+    return [b.year, t.calendar_year, b.interest, b.principal, b.property_tax, b.insurance, b.hoa, b.utilities, b.maintenance, b.pmi,
+      b.tax_benefit, b.total, rn.rent, rn.insurance, rn.total, t.itemizes ? 'yes' : 'no', Math.round(c.home_value[i]),
+      Math.round(c.mortgage_balance[i]), Math.round(c.equity[i]), Math.round(c.buyer_portfolio[i]),
+      Math.round(c.net_worth_buy[i]), Math.round(c.net_worth_rent[i])].join(',');
   });
-  download('homedecide-analysis.csv', 'text/csv', [header, ...rows].join('\n'));
+  download('homedecide-analysis.csv', 'text/csv', [cols.join(','), ...rows].join('\n'));
+});
+
+$('btnCopyLink').addEventListener('click', e => copy(location.href, e.currentTarget));
+
+$('btnExportPDF').addEventListener('click', () => {
+  if (!lastResult) return;
+  printReport({ r: lastResult, values: lastValues, valueText, fmt, fmtK, palette,
+    takeaways: [...$('takeaways').children].map(li => li.textContent) });
 });
 
 $('btnExportTXT').addEventListener('click', () => {
@@ -701,5 +773,9 @@ $('btnExportTXT').addEventListener('click', () => {
 
 // ── Start ─────────────────────────────────────────────────────────
 setupLoan({ fmt, fmtK, download });
+setupScenarios({
+  fmt, fmtK, chipText, valueText, current: () => lastValues,
+  open: values => { setForm(withDefaults(values)); if (run(values, 'push')) { selectTab('overview'); window.scrollTo({ top: 0 }); } },
+});
 refreshLabels();
 loadFromUrl();

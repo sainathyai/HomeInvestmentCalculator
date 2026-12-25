@@ -91,6 +91,10 @@ app/
     js/loan.js        # amortization, loan comparison, refinance
     js/loan-ui.js     # Loan tab
     js/state.js       # inputs in the address bar
+    js/scenarios.js   # saved scenarios (browser storage) and input diff
+    js/scenarios-ui.js# Scenarios tab
+    js/outcomes.js    # range of outcomes (seeded simulation)
+    js/report.js      # printable PDF report
     vendor/echarts/   # ECharts 6.1.0 common build + licence
   templates/
     index.html        # Single-page app
