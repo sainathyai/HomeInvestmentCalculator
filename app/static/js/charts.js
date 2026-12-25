@@ -7,6 +7,7 @@ export const GROUP = 'years';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const instances = {};
+let pointerIn = null;   // id of the chart under the pointer
 let handlers = { hover: () => {}, pin: () => {}, zoom: () => {} };
 export function setHandlers(h) { handlers = { ...handlers, ...h }; }
 
@@ -38,9 +39,14 @@ export function draw(id, option, { group = false } = {}) {
     instances[id] = c;
     if (group) {
       c.group = GROUP;
+      // Linked charts also get axis-pointer updates; only the chart under the pointer reports the
+      // year, or a yearly chart with no point at a month would clear what a monthly chart just set.
+      c.getZr().on('mousemove', () => { pointerIn = id; });
+      c.getZr().on('globalout', () => { if (pointerIn === id) { pointerIn = null; handlers.hover(null, id); } });
       c.on('updateAxisPointer', e => {
+        if (pointerIn !== id) return;
         const v = e.axesInfo?.[0]?.value;
-        handlers.hover(v == null ? null : v, id);
+        if (v != null) handlers.hover(v, id);
       });
       c.getZr().on('click', () => handlers.pin(id));
       c.on('datazoom', () => {
