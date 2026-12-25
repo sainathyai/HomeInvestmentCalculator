@@ -59,7 +59,7 @@ python run.py
 # → http://localhost:5000
 
 # Tests
-npm test            # engine and tax rules (Node 20+)
+npm test            # engine, tax rules, loan math and link state (Node 20+)
 python -m pytest    # page and static files
 ```
 

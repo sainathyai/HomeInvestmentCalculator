@@ -1,6 +1,6 @@
 # HomeDecide: Review and Expansion Plan
 
-Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
+Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Phase 3 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
 
 ## 1. Fixed in this pass
 
@@ -96,7 +96,10 @@ Planned items:
 - Back button: analysis returns to the form with the values kept.
 - Phones: the form is one column; the analysis puts the tabs in a scrollable row and the editor in a bottom sheet.
 
-### Phase 3: Loan analyzer (new tab)
+### Phase 3: Loan analyzer (in the Loan tab). Done 2026-12-24
+
+**Status:** done, except ARM (still later). Loan math lives in `app/static/js/loan.js` (tested in `tests/js/loan.test.js`, which also checks the schedule matches the main engine); the tab's controls are in `app/static/js/loan-ui.js`. The Interest and principal charts and the schedule follow the option picked in "Show". The comparison updates as you type (it does not change the main analysis, so D4 still holds there). Points break-even is only shown for options with the same term and down payment as option A. Biweekly is modelled as 13 payments a year. Tests: `npm test` (55) and `python -m pytest` (7).
+
 
 - **Amortization schedule:** monthly and yearly, filter by year range, search a payment number, export.
 - **Interest vs principal:** per-payment split, cumulative interest, the month principal overtakes interest.

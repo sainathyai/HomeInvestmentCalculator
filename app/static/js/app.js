@@ -1,5 +1,6 @@
 import { analyze } from './engine.js';
 import { FORM_FIELDS, toQuery, fromQuery, withDefaults, changedFields, nonDefaultFields } from './state.js';
+import { setupLoan, initLoan, renderLoan } from './loan-ui.js';
 
 const $ = id => document.getElementById(id);
 const html = document.documentElement;
@@ -288,7 +289,7 @@ function colors() {
 let charts = {};
 let rendered = new Set();
 function resetCharts() { Object.values(charts).forEach(c => c.destroy()); charts = {}; rendered = new Set(); }
-function makeChart(id, config) { charts[id] = new Chart($(id), config); }
+function makeChart(id, config) { charts[id]?.destroy(); charts[id] = new Chart($(id), config); }
 
 function baseOptions(title, { money = fmtK, stacked = false } = {}) {
   const c = colors();
@@ -308,13 +309,13 @@ function baseOptions(title, { money = fmtK, stacked = false } = {}) {
   };
 }
 
-// Dashed vertical line at the break-even month. Year k's point sits at index k-1.
-const breakevenLine = {
-  id: 'breakeven',
+// Dashed vertical line at a category index (break-even, principal crossover).
+const markerLine = {
+  id: 'marker',
   afterDatasetsDraw(chart, _args, opts) {
-    if (!opts || !opts.month) return;
+    if (!opts || opts.index == null) return;
     const { ctx, chartArea: area, scales: { x } } = chart;
-    const px = x.getPixelForValue(Math.max(0, opts.month / 12 - 1));
+    const px = x.getPixelForValue(opts.index);
     if (!(px >= area.left && px <= area.right)) return;
     ctx.save();
     ctx.strokeStyle = opts.color; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
@@ -331,11 +332,12 @@ const line = (label, data, color, extra = {}) =>
 
 function netWorthChart(id, r) {
   const c = colors(), o = baseOptions('Net worth over time');
-  o.plugins.breakeven = r.summary.breakeven_month
-    ? { month: r.summary.breakeven_month, color: c.danger, text: c.ink, label: `Break-even: year ${r.summary.breakeven_year}` }
+  // Year k's point sits at index k-1.
+  o.plugins.marker = r.summary.breakeven_month
+    ? { index: Math.max(0, r.summary.breakeven_month / 12 - 1), color: c.danger, text: c.ink, label: `Break-even: year ${r.summary.breakeven_year}` }
     : null;
   makeChart(id, {
-    type: 'line', plugins: [breakevenLine],
+    type: 'line', plugins: [markerLine],
     data: { labels: r.charts.year_labels, datasets: [
       line('Buy', r.charts.net_worth_buy, c.buy),
       line('Rent and invest', r.charts.net_worth_rent, c.rent, { borderDash: [6, 3] }),
@@ -344,7 +346,6 @@ function netWorthChart(id, r) {
   });
 }
 
-const yearly = cum => cum.map((v, i) => v - (i ? cum[i - 1] : 0));
 const bar = (label, data, color, c, stack) =>
   ({ label, data, backgroundColor: color, borderColor: c.surface, borderWidth: 1, borderRadius: 2, stack });
 
@@ -388,25 +389,7 @@ const TAB_RENDER = {
       options: baseOptions('Where each month of owning goes (yearly average)', { money: fmt, stacked: true }),
     });
   },
-  loan(r) {
-    const c = colors();
-    makeChart('chartInterestPrincipal', {
-      type: 'bar',
-      data: { labels: r.charts.year_labels, datasets: [
-        bar('Interest', yearly(r.charts.cumulative_interest), c.series[1], c, 'p'),
-        bar('Principal', yearly(r.charts.cumulative_principal), c.series[0], c, 'p'),
-      ] },
-      options: baseOptions('Each year’s payments: interest and principal', { stacked: true }),
-    });
-    makeChart('chartCumulative', {
-      type: 'line',
-      data: { labels: r.charts.year_labels, datasets: [
-        line('Interest paid so far', r.charts.cumulative_interest, c.series[1]),
-        line('Principal paid so far', r.charts.cumulative_principal, c.series[0]),
-      ] },
-      options: baseOptions('Cumulative interest and principal'),
-    });
-  },
+  loan() { renderLoan(); },
   taxes(r) {
     const c = colors();
     const datasets = [bar('Federal tax saved', r.charts.tax_savings, c.series[2], c)];
@@ -492,6 +475,7 @@ function renderResults(r) {
 
   renderTakeaways(r);
   renderChips(lastValues);
+  initLoan(lastValues, s);
   resetCharts();
   selectTab(activeTab);
 }
@@ -556,5 +540,6 @@ $('btnExportTXT').addEventListener('click', () => {
 });
 
 // ── Start ─────────────────────────────────────────────────────────
+setupLoan({ chart: makeChart, colors, baseOptions, markerLine, line, bar, fmt, fmtK, download });
 refreshLabels();
 loadFromUrl();

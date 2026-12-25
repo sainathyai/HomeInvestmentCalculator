@@ -293,8 +293,78 @@
           <div class="metric-card"><div class="metric-label" id="lblLoanInterest">Interest paid</div><div class="metric-value small" id="mLoanInterest">—</div></div>
           <div class="metric-card"><div class="metric-label">Paid off</div><div class="metric-value small" id="mPayoff">—</div></div>
         </div>
-        <div class="chart-full"><canvas id="chartInterestPrincipal"></canvas></div>
-        <div class="chart-full"><canvas id="chartCumulative"></canvas></div>
+        <p class="tax-note hidden" id="loanEmpty">With 100% down there is no loan to analyze.</p>
+
+        <div id="loanBody">
+          <section class="loan-section" aria-labelledby="hIP">
+            <div class="section-head">
+              <h3 class="section-title" id="hIP">Interest and principal</h3>
+              <div class="section-tools">
+                <label class="tool">Show
+                  <select id="loanFocus"></select>
+                </label>
+                <div class="seg" role="group" aria-label="Chart detail">
+                  <button type="button" class="seg-btn" data-ipview="year" aria-pressed="true">Yearly</button>
+                  <button type="button" class="seg-btn" data-ipview="month" aria-pressed="false">Monthly</button>
+                </div>
+              </div>
+            </div>
+            <p class="tax-note" id="crossNote"></p>
+            <div class="chart-full"><canvas id="chartInterestPrincipal"></canvas></div>
+            <div class="chart-full"><canvas id="chartCumulative"></canvas></div>
+          </section>
+
+          <section class="loan-section" aria-labelledby="schedTitle">
+            <h3 class="section-title" id="schedTitle">Amortization schedule</h3>
+            <div class="toolbar">
+              <label class="tool">View
+                <select id="schedView"><option value="year">Yearly</option><option value="month">Monthly</option></select>
+              </label>
+              <label class="tool">From year <input type="number" id="schedFrom" min="1" step="1" inputmode="numeric"></label>
+              <label class="tool">To year <input type="number" id="schedTo" min="1" step="1" inputmode="numeric"></label>
+              <label class="tool">Payment number <input type="number" id="schedFind" min="1" step="1" placeholder="e.g. 120" inputmode="numeric"></label>
+              <button type="button" class="btn-secondary btn-sm" id="btnSchedFind">Find</button>
+              <button type="button" class="btn-export btn-sm" id="btnSchedCSV">Download CSV</button>
+            </div>
+            <div class="table-wrapper">
+              <div class="table-scroll tall" id="schedScroll"><table id="schedTable"></table></div>
+            </div>
+            <p class="panel-note" id="schedNote"></p>
+          </section>
+
+          <section class="loan-section" aria-labelledby="hCompare">
+            <div class="section-head">
+              <h3 class="section-title" id="hCompare">Compare loan options</h3>
+              <button type="button" class="btn-secondary btn-sm" id="btnAddOption">+ Add option</button>
+            </div>
+            <p class="panel-note">Option A starts from your inputs. Change any option and the results update as you type (up to 4 options). Payments are principal and interest only, without PMI, property tax or insurance. Points are a percent of the loan paid at closing for a lower rate. Biweekly means half a payment every two weeks, which adds up to 13 payments a year.</p>
+            <div class="options-grid" id="loanOptions"></div>
+            <div class="table-wrapper">
+              <div class="table-scroll"><table id="compareTable" class="compare-table"></table></div>
+            </div>
+            <div class="chart-full"><canvas id="chartCompare"></canvas></div>
+          </section>
+
+          <section class="loan-section" aria-labelledby="hRefi">
+            <h3 class="section-title" id="hRefi">Refinance check</h3>
+            <p class="panel-note">Based on your loan as entered. Closing costs are paid in cash, not added to the new loan.</p>
+            <div class="toolbar">
+              <label class="tool">Refinance after year <input type="number" id="refiYear" min="1" step="1" inputmode="numeric"></label>
+              <label class="tool">New rate (%) <input type="number" id="refiRate" min="0" max="20" step="0.05" inputmode="decimal"></label>
+              <label class="tool">New term
+                <select id="refiTerm"><option value="10">10 years</option><option value="15">15 years</option><option value="20">20 years</option><option value="30">30 years</option></select>
+              </label>
+              <label class="tool">Closing costs ($) <input type="number" id="refiCost" min="0" step="100" inputmode="numeric"></label>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric-card"><div class="metric-label">Balance at refinance</div><div class="metric-value small" id="mRefiBalance">—</div></div>
+              <div class="metric-card"><div class="metric-label">Monthly payment, now → new</div><div class="metric-value small" id="mRefiPayment">—</div></div>
+              <div class="metric-card"><div class="metric-label">Monthly savings</div><div class="metric-value small" id="mRefiSave">—</div></div>
+              <div class="metric-card"><div class="metric-label">Costs earned back after</div><div class="metric-value small" id="mRefiBreakeven">—</div></div>
+            </div>
+            <p class="tax-note" id="refiNote"></p>
+          </section>
+        </div>
       </div>
 
       <div class="tab-panel" role="tabpanel" id="panel-taxes" aria-labelledby="tab-taxes" hidden>
