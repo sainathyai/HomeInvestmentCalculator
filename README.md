@@ -16,7 +16,7 @@ Most buy vs rent calculators show you a single number. HomeDecide shows you the 
 - **Net worth projection** — side-by-side wealth trajectory for buyer vs renter
 - **True cost of ownership** — mortgage, PMI, property tax, maintenance, insurance
 - **Opportunity cost** — what the down payment earns if invested instead
-- **5 interactive charts** — net worth, home equity vs mortgage, monthly costs, cumulative spend, tax & PMI
+- **Linked interactive charts** — net worth, net-worth gap, home value and equity, monthly costs, where each payment goes, loan analyzer, taxes and PMI, sensitivity; one crosshair across charts, year range, monthly view, today's dollars, pin a year for a full breakdown
 - **Year-by-year tables** — full amortization breakdown for both scenarios
 - **CSV / TXT export** — download your results
 
@@ -39,7 +39,7 @@ Most buy vs rent calculators show you a single number. HomeDecide shows you the 
 
 - **Engine:** JavaScript, runs in the browser (`app/static/js/engine.js`, `tax.js`)
 - **Server:** Python 3.12, Flask (serves the page only)
-- **Frontend:** Vanilla JS, Chart.js
+- **Frontend:** Vanilla JS modules, ECharts (vendored, no CDN)
 - **Infrastructure:** Docker, Google Cloud Run
 
 ---
@@ -84,7 +84,14 @@ gcloud run deploy homedecide \
 app/
   static/
     css/style.css     # Design system, dark/light theme
-    js/app.js         # Chart.js rendering, form logic, export
+    js/app.js         # form, views, tabs, filters, year tracing, exports
+    js/charts.js      # ECharts helpers (shared year axis, table view)
+    js/engine.js      # buy-vs-rent simulation
+    js/tax.js         # 2026 federal tax rules
+    js/loan.js        # amortization, loan comparison, refinance
+    js/loan-ui.js     # Loan tab
+    js/state.js       # inputs in the address bar
+    vendor/echarts/   # ECharts 6.1.0 common build + licence
   templates/
     index.html        # Single-page app
 Dockerfile

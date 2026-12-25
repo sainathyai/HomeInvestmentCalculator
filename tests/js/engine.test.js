@@ -182,3 +182,16 @@ test('missing fields take defaults; $ and commas are accepted', () => {
   assert.equal(a.ok, true);
   assert.equal(a.result.summary.loan_amount, 360000);
 });
+
+test('monthly series line up with the yearly ones', () => {
+  const r = run({ years: 10, down_payment_pct: 10 });
+  const m = r.charts.monthly;
+  assert.equal(m.net_worth_buy.length, 120);
+  for (let y = 1; y <= 10; y++) {
+    near(m.net_worth_buy[y * 12 - 1], r.charts.net_worth_buy[y - 1], 1, `buy y${y}`);
+    near(m.net_worth_rent[y * 12 - 1], r.charts.net_worth_rent[y - 1], 1, `rent y${y}`);
+  }
+  near(m.cost_buy.slice(0, 12).reduce((a, b) => a + b, 0), r.annual_buyer[0].total, 1);
+  const b = r.annual_buyer[0];
+  near(b.interest + b.principal, b.pi, 1);
+});

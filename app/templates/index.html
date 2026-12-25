@@ -264,6 +264,32 @@
         <button type="button" role="tab" id="tab-years" aria-controls="panel-years" data-tab="years">Year by year</button>
       </div>
 
+      <div class="filters" role="group" aria-label="Chart filters">
+        <label class="tool">From year <select id="fFrom"></select></label>
+        <label class="tool">To year <select id="fTo"></select></label>
+        <div class="seg" role="group" aria-label="Detail">
+          <button type="button" class="seg-btn" data-fview="year" aria-pressed="true">Yearly</button>
+          <button type="button" class="seg-btn" data-fview="month" aria-pressed="false">Monthly</button>
+        </div>
+        <label class="tool">Show
+          <select id="fSide"><option value="both">Buying and renting</option><option value="buy">Buying only</option><option value="rent">Renting only</option></select>
+        </label>
+        <label class="tool tool-inline"><input type="checkbox" id="fReal"> Today’s dollars at
+          <input type="number" id="fInfl" value="3" min="0" max="15" step="0.1" inputmode="decimal" aria-label="Inflation rate, percent"> % inflation</label>
+        <button type="button" class="btn-ghost btn-sm" id="btnResetFilters">Reset filters</button>
+      </div>
+      <div class="year-readout" id="yearReadout" aria-live="polite"></div>
+      <section class="year-panel hidden" id="yearPanel" aria-labelledby="yearPanelTitle">
+        <header class="year-panel-head">
+          <h3 id="yearPanelTitle">Year breakdown</h3>
+          <button type="button" class="btn-icon" id="btnCloseYear" aria-label="Close year breakdown">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </header>
+        <div class="year-panel-body" id="yearPanelBody"></div>
+        <p class="panel-note" id="yearPanelNote"></p>
+      </section>
+
       <div class="tab-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
         <div class="metrics-grid">
           <div class="metric-card"><div class="metric-label">Total interest</div><div class="metric-value small" id="mTotalInterest">—</div></div>
@@ -271,19 +297,24 @@
           <div class="metric-card"><div class="metric-label" title="Federal tax saved by owning, compared with renting">Total tax savings</div><div class="metric-value small" id="mTaxSavings">—</div></div>
           <div class="metric-card"><div class="metric-label">Total PMI paid</div><div class="metric-value small" id="mPMI">—</div></div>
         </div>
-        <div class="chart-full"><canvas id="chartOverview"></canvas></div>
+        <div class="chart-full"><div class="chart" id="chartOverview"></div></div>
         <ul class="takeaways" id="takeaways"></ul>
       </div>
 
       <div class="tab-panel" role="tabpanel" id="panel-networth" aria-labelledby="tab-networth" hidden>
-        <div class="chart-full"><canvas id="chartNetWorth"></canvas></div>
-        <div class="chart-full"><canvas id="chartHomeVsMortgage"></canvas></div>
+        <div class="chart-full"><div class="chart" id="chartNetWorth"></div></div>
+        <div class="chart-full"><div class="chart" id="chartGap"></div></div>
+        <div class="chart-full"><div class="chart" id="chartHomeVsMortgage"></div></div>
+        <div class="chart-full">
+          <div class="chart" id="chartSensitivity"></div>
+          <p class="panel-note chart-note">Each input is moved down and up by a set step (1 point for rates, 10% for prices and rent, 10 points of down payment), with everything else unchanged. Longer bars matter more.</p>
+        </div>
         <p class="panel-note">Buyer net worth = home value − loan balance − selling costs + money invested from months when owning cost less than renting. Renter net worth = the down payment and closing costs invested, plus the monthly difference whenever renting cost less.</p>
       </div>
 
       <div class="tab-panel" role="tabpanel" id="panel-costs" aria-labelledby="tab-costs" hidden>
-        <div class="chart-full"><canvas id="chartMonthlyCosts"></canvas></div>
-        <div class="chart-full"><canvas id="chartCostBreakdown"></canvas></div>
+        <div class="chart-full"><div class="chart" id="chartMonthlyCosts"></div></div>
+        <div class="chart-full"><div class="chart" id="chartCostBreakdown"></div></div>
       </div>
 
       <div class="tab-panel" role="tabpanel" id="panel-loan" aria-labelledby="tab-loan" hidden>
@@ -310,8 +341,8 @@
               </div>
             </div>
             <p class="tax-note" id="crossNote"></p>
-            <div class="chart-full"><canvas id="chartInterestPrincipal"></canvas></div>
-            <div class="chart-full"><canvas id="chartCumulative"></canvas></div>
+            <div class="chart-full"><div class="chart" id="chartInterestPrincipal"></div></div>
+            <div class="chart-full"><div class="chart" id="chartCumulative"></div></div>
           </section>
 
           <section class="loan-section" aria-labelledby="schedTitle">
@@ -342,7 +373,7 @@
             <div class="table-wrapper">
               <div class="table-scroll"><table id="compareTable" class="compare-table"></table></div>
             </div>
-            <div class="chart-full"><canvas id="chartCompare"></canvas></div>
+            <div class="chart-full"><div class="chart" id="chartCompare"></div></div>
           </section>
 
           <section class="loan-section" aria-labelledby="hRefi">
@@ -369,7 +400,7 @@
 
       <div class="tab-panel" role="tabpanel" id="panel-taxes" aria-labelledby="tab-taxes" hidden>
         <p class="tax-note" id="taxNote"></p>
-        <div class="chart-full"><canvas id="chartTaxPMI"></canvas></div>
+        <div class="chart-full"><div class="chart" id="chartTaxPMI"></div></div>
         <div class="table-wrapper">
           <h4>Federal tax, year by year</h4>
           <div class="table-scroll"><table id="taxTable"></table></div>
@@ -406,12 +437,13 @@
     </header>
     <div class="editor-body" id="formHomeEditor"></div>
     <footer class="editor-foot">
+      <label class="live-toggle" title="Recalculate shortly after you stop typing"><input type="checkbox" id="liveToggle"> Update as I type</label>
       <button type="button" class="btn-secondary" id="btnReset" disabled>Reset</button>
       <button type="submit" form="calcForm" class="btn-primary" id="btnRecalc" disabled>Recalculate</button>
     </footer>
   </aside>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='vendor/echarts/echarts.common.min.js') }}"></script>
   <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

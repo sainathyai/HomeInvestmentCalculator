@@ -1,12 +1,13 @@
 // Loan tab: interest vs principal, amortization schedule, option comparison, refinance check.
 import { amortize, crossover, byYear, compareLoans, refinance } from './loan.js';
+import { draw, palette, yearOption } from './charts.js';
 
 const $ = id => document.getElementById(id);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const IDS = ['A', 'B', 'C', 'D'];
 const TERMS = ['10', '15', '20', '30'];
 
-let h = null;          // helpers from app.js: chart, colors, baseOptions, markerLine, line, bar, fmt, fmtK, download
+let h = null;          // helpers from app.js: fmt, fmtK, download
 let ctx = null;        // { price, start, values, loan }
 let options = [];      // [{ id, years, rate, points, downPct, extraMonthly, lumpSum, lumpYear, biweekly }]
 let results = {};      // id -> compareLoans result
@@ -23,7 +24,7 @@ const span = months => {
 const cents = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const slot = id => IDS.indexOf(id);
-const colorOf = id => h.colors().series[slot(id)];
+const colorOf = id => palette().series[slot(id)];
 
 // ── Option fields ─────────────────────────────────────────────────
 const FIELDS = [
@@ -140,7 +141,7 @@ const focused = () => results[focus] || results.A;
 
 // ── Interest and principal ────────────────────────────────────────
 function drawInterestPrincipal() {
-  const c = h.colors(), s = focused().schedule;
+  const c = palette(), s = focused().schedule;
   const cross = crossover(s.rows);
   const who = focus === 'A' ? 'your loan' : `option ${focus}`;
   $('crossNote').textContent = !s.months ? 'No loan to show.'
@@ -148,45 +149,38 @@ function drawInterestPrincipal() {
     : `Payment ${cross} (${dateOf(cross)}, year ${Math.ceil(cross / 12)}) is the first where more goes to principal than to interest (${who}). Before that, most of each payment is interest.`;
   document.querySelectorAll('[data-ipview]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ipview === ipView));
 
-  if (ipView === 'month') {
-    const o = h.baseOptions('Each payment: interest and principal', { money: h.fmt });
-    o.plugins.tooltip.callbacks.title = items => `Payment ${items[0].label} (${dateOf(Number(items[0].label))})`;
-    o.plugins.tooltip.callbacks.label = ctx2 => ` ${ctx2.dataset.label}: ${cents(ctx2.parsed.y)}`;
-    o.scales.x.title.text = 'Payment';
-    o.scales.x.ticks.maxTicksLimit = 12;
-    o.plugins.marker = cross > 1 ? { index: cross - 1, color: c.ink, text: c.ink, label: `Principal overtakes interest: payment ${cross}` } : null;
-    h.chart('chartInterestPrincipal', {
-      type: 'line', plugins: [h.markerLine],
-      data: { labels: s.rows.map(r => r.n), datasets: [
-        h.line('Interest', s.rows.map(r => r.interest), c.series[1]),
-        h.line('Principal (with extra)', s.rows.map(r => r.principal + r.extra), c.series[0]),
-      ] },
-      options: o,
-    });
-  } else {
-    const y = byYear(s.rows);
-    const o = h.baseOptions('Each year’s payments: interest and principal', { stacked: true });
-    o.plugins.marker = cross > 12 ? { index: Math.ceil(cross / 12) - 1, color: c.ink, text: c.ink, label: `Principal overtakes interest: year ${Math.ceil(cross / 12)}` } : null;
-    h.chart('chartInterestPrincipal', {
-      type: 'bar', plugins: [h.markerLine],
-      data: { labels: y.map(r => r.year), datasets: [
-        h.bar('Interest', y.map(r => r.interest), c.series[1], c, 'p'),
-        h.bar('Principal (with extra)', y.map(r => r.principal + r.extra), c.series[0], c, 'p'),
-      ] },
-      options: o,
-    });
-  }
+  const years = Math.max(1, Math.ceil(s.months / 12));
+  const base = { startYear: ctx.start, xMax: years + 0.5, zoom: false, fmt: h.fmt, money: h.fmtK };
   const y = byYear(s.rows);
+  if (ipView === 'month') {
+    draw('chartInterestPrincipal', yearOption({
+      ...base, fmt: cents, money: h.fmt, title: 'Each payment: interest and principal',
+      tipTitle: x => { const n = Math.round(x * 12); return `Payment ${n} (${dateOf(n)})`; },
+      series: [
+        { name: 'Interest', data: s.rows.map(r => [r.n / 12, r.interest]), color: c.series[1] },
+        { name: 'Principal (with extra)', data: s.rows.map(r => [r.n / 12, r.principal + r.extra]), color: c.series[0] },
+      ],
+      markLines: cross > 1 ? [{ x: cross / 12, label: `Principal overtakes interest: payment ${cross}` }] : [],
+    }), { group: true });
+  } else {
+    draw('chartInterestPrincipal', yearOption({
+      ...base, title: 'Each year’s payments: interest and principal',
+      series: [
+        { name: 'Interest', kind: 'bar', stack: 'p', data: y.map(r => [r.year, r.interest]), color: c.series[1] },
+        { name: 'Principal (with extra)', kind: 'bar', stack: 'p', data: y.map(r => [r.year, r.principal + r.extra]), color: c.series[0] },
+      ],
+      note: x => (cross > 1 && Math.round(x) === Math.ceil(cross / 12) ? `Principal overtakes interest this year, with payment ${cross}.` : ''),
+    }), { group: true });
+  }
   let ci = 0, cp = 0;
-  h.chart('chartCumulative', {
-    type: 'line',
-    data: { labels: y.map(r => r.year), datasets: [
-      h.line('Interest paid so far', y.map(r => (ci += r.interest)), c.series[1]),
-      h.line('Principal paid so far', y.map(r => (cp += r.principal + r.extra)), c.series[0]),
-      h.line('Balance', y.map(r => r.balance), c.text, { borderDash: [5, 3] }),
-    ] },
-    options: h.baseOptions('Cumulative interest and principal, and the balance left'),
-  });
+  draw('chartCumulative', yearOption({
+    ...base, title: 'Cumulative interest and principal, and the balance left',
+    series: [
+      { name: 'Interest paid so far', data: y.map(r => [r.year, (ci += r.interest)]), color: c.series[1] },
+      { name: 'Principal paid so far', data: y.map(r => [r.year, (cp += r.principal + r.extra)]), color: c.series[0] },
+      { name: 'Balance', data: y.map(r => [r.year, r.balance]), color: c.text, dash: true },
+    ],
+  }), { group: true });
 }
 
 // ── Amortization schedule ─────────────────────────────────────────
@@ -225,6 +219,7 @@ function drawSchedule() {
   const body = tbl.createTBody();
   for (const r of rows) {
     const tr = body.insertRow();
+    tr.dataset.year = r.year;
     if (sched.view === 'month' && r.n === sched.hit) tr.className = 'row-hit';
     for (const [, f, money] of cols) tr.insertCell().textContent = money ? h.fmt(f(r)) : f(r);
   }
@@ -260,7 +255,6 @@ function exportSchedule() {
 
 // ── Comparison ────────────────────────────────────────────────────
 function drawCompare() {
-  const c = h.colors();
   const list = options.map(o => [o, results[o.id]]);
   const best = Math.min(...list.filter(([, r]) => r.months).map(([, r]) => r.totalInterest));
   const rowsSpec = [
@@ -297,15 +291,15 @@ function drawCompare() {
   }
 
   const maxYears = Math.max(1, ...list.map(([, r]) => Math.ceil(r.months / 12)));
-  const labels = Array.from({ length: maxYears + 1 }, (_, i) => i);
-  const datasets = list.map(([o, r]) => {
+  const series = list.map(([o, r]) => {
     const y = byYear(r.schedule.rows);
-    const data = labels.map(i => i === 0 ? r.principal : i <= y.length ? y[i - 1].balance : null);
-    return h.line(`Option ${o.id}`, data, colorOf(o.id), { borderDash: slot(o.id) % 2 ? [6, 3] : [] });
+    return { name: `Option ${o.id}`, color: colorOf(o.id), dash: slot(o.id) % 2 === 1,
+      data: [[0, r.principal], ...y.map(x => [x.year, x.balance])] };
   });
-  const opt = h.baseOptions('Loan balance by option');
-  opt.plugins.tooltip.callbacks.title = items => items[0].label === '0' ? 'Start' : `End of year ${items[0].label}`;
-  h.chart('chartCompare', { type: 'line', data: { labels, datasets }, options: opt });
+  draw('chartCompare', yearOption({
+    title: 'Loan balance by option', series, startYear: ctx.start, xMax: maxYears, zoom: false, fmt: h.fmt, money: h.fmtK,
+    tipTitle: x => (x === 0 ? 'Start' : `End of year ${x} (${ctx.start + x - 1})`),
+  }));
 }
 
 // ── Refinance ─────────────────────────────────────────────────────

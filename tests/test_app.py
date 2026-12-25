@@ -16,7 +16,7 @@ def test_index_loads_engine_as_module():
 
 def test_scripts_served_as_javascript():
     c = client()
-    for f in ("engine.js", "tax.js", "app.js", "state.js", "loan.js", "loan-ui.js"):
+    for f in ("engine.js", "tax.js", "app.js", "state.js", "loan.js", "loan-ui.js", "charts.js"):
         r = c.get(f"/static/js/{f}")
         assert r.status_code == 200
         assert r.mimetype == "text/javascript"
@@ -63,3 +63,33 @@ def test_loan_analyzer_present():
     for marker in (b'id="schedTable"', b'id="loanOptions"', b'id="compareTable"', b'id="refiYear"',
                    b'id="chartCompare"', b'id="loanFocus"', b'data-ipview="month"'):
         assert marker in r.data
+
+
+def test_charts_vendored_not_cdn():
+    c = client()
+    r = c.get("/")
+    assert b"cdn.jsdelivr" not in r.data and b"chart.umd" not in r.data
+    assert b"vendor/echarts/echarts.common.min.js" in r.data
+    v = c.get("/static/vendor/echarts/echarts.common.min.js")
+    assert v.status_code == 200 and v.mimetype == "text/javascript"
+    for marker in (b'id="fFrom"', b'id="yearReadout"', b'id="yearPanel"', b'id="liveToggle"',
+                   b'id="chartGap"', b'id="chartSensitivity"', b'data-fview="month"'):
+        assert marker in r.data
+
+
+def test_text_is_gzipped_when_accepted():
+    import gzip
+    c = client()
+    r = c.get("/static/vendor/echarts/echarts.common.min.js", headers={"Accept-Encoding": "gzip, br"})
+    assert r.headers.get("Content-Encoding") == "gzip"
+    assert len(r.data) < 300_000
+    assert gzip.decompress(r.data).startswith(b"\n/*")
+    plain = c.get("/static/vendor/echarts/echarts.common.min.js")
+    assert "Content-Encoding" not in plain.headers
+    assert c.get("/", headers={"Accept-Encoding": "gzip"}).headers.get("Content-Encoding") == "gzip"
+
+
+def test_static_files_revalidate():
+    r = client().get("/static/js/app.js")
+    cc = r.headers.get("Cache-Control", "")
+    assert "max-age=0" in cc or "no-cache" in cc

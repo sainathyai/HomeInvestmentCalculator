@@ -1,4 +1,5 @@
-import { analyze } from './engine.js';
+import { analyze, INPUTS } from './engine.js';
+import { palette, draw, resize, disposeAll, setHandlers, yearOption, tornadoOption } from './charts.js';
 import { FORM_FIELDS, toQuery, fromQuery, withDefaults, changedFields, nonDefaultFields } from './state.js';
 import { setupLoan, initLoan, renderLoan } from './loan-ui.js';
 
@@ -12,7 +13,7 @@ $('themeToggle').addEventListener('click', () => {
   const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   html.setAttribute('data-theme', next);
   localStorage.setItem('hd-theme', next);
-  if (lastResult) { resetCharts(); renderTab(activeTab); }
+  if (lastResult) { disposeAll(); rendered = new Set(); renderTab(activeTab); }
 });
 
 // ── Formatting ────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ function setForm(values) {
   refreshLabels();
 }
 
-function showErrors(errors) {
+function showErrors(errors, focus = true) {
   form.querySelectorAll('.field-error').forEach(el => el.remove());
   form.querySelectorAll('.field.has-error').forEach(el => el.classList.remove('has-error'));
   const names = Object.keys(errors);
@@ -83,7 +84,7 @@ function showErrors(errors) {
   const box = $('formError');
   box.textContent = names.length ? `Please fix ${names.length === 1 ? 'the highlighted field' : `the ${names.length} highlighted fields`}.` : '';
   box.classList.toggle('hidden', !names.length);
-  if (names.length) form.elements[names[0]]?.focus();
+  if (names.length && focus) form.elements[names[0]]?.focus();
 }
 
 // ── Views and history ─────────────────────────────────────────────
@@ -114,9 +115,9 @@ function showAnalysis() {
 }
 
 /** Validate and show the analysis. mode: 'push' (new history entry), 'replace', or 'none'. */
-function run(raw, mode) {
+function run(raw, mode, { quiet = false } = {}) {
   const outcome = analyze(raw);
-  showErrors(outcome.ok ? {} : outcome.errors);
+  showErrors(outcome.ok ? {} : outcome.errors, !quiet);
   if (!outcome.ok) return false;
   lastValues = withDefaults(raw);
   lastResult = outcome.result;
@@ -201,7 +202,17 @@ function trackChanges() {
   $('btnRecalc').textContent = n ? `Recalculate (${n} change${n === 1 ? '' : 's'})` : 'Recalculate';
 }
 
-form.addEventListener('input', () => { refreshLabels(); trackChanges(); });
+form.addEventListener('input', () => { refreshLabels(); trackChanges(); scheduleLive(); });
+
+// Optional live mode (D4 b): recalculate shortly after typing stops, in place.
+let liveTimer = null;
+$('liveToggle').checked = localStorage.getItem('hd-live') === '1';
+$('liveToggle').addEventListener('change', e => { localStorage.setItem('hd-live', e.target.checked ? '1' : '0'); scheduleLive(); });
+function scheduleLive() {
+  if (!$('liveToggle').checked || !form.classList.contains('in-editor')) return;
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => { if (changedFields(formValues(), lastValues).length) run(formValues(), 'replace', { quiet: true }); }, 350);
+}
 form.addEventListener('change', () => { refreshLabels(); trackChanges(); });
 $('btnReset').addEventListener('click', () => { setForm(lastValues); showErrors({}); trackChanges(); });
 
@@ -271,139 +282,284 @@ document.querySelectorAll('[role=tab]').forEach(tab => {
 });
 
 // ── Charts ────────────────────────────────────────────────────────
-function colors() {
-  const dark = html.getAttribute('data-theme') === 'dark';
-  return {
-    surface: dark ? '#0d1120' : '#ffffff',
-    grid: dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.06)',
-    text: dark ? '#9aadc8' : '#6B7280',
-    ink: dark ? '#eef2f9' : '#111827',
-    buy: '#2E86AB', rent: '#06A77D', danger: '#D62828',
-    // Categorical slots 1-7 in fixed order (validated reference palette), light or dark steps
-    series: dark
-      ? ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef']
-      : ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'],
-  };
-}
-
-let charts = {};
+// Filters shared by every year chart: range, detail, side, today's dollars.
+const view = { from: 1, to: 30, years: 30, monthly: false, side: 'both', real: false, infl: 3 };
 let rendered = new Set();
-function resetCharts() { Object.values(charts).forEach(c => c.destroy()); charts = {}; rendered = new Set(); }
-function makeChart(id, config) { charts[id]?.destroy(); charts[id] = new Chart($(id), config); }
+let hoverYear = null, pinnedYear = null;
 
-function baseOptions(title, { money = fmtK, stacked = false } = {}) {
-  const c = colors();
-  return {
-    responsive: true,
-    aspectRatio: window.innerWidth < 640 ? 1.3 : 2.6,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: { labels: { color: c.text, font: { size: 11 }, boxWidth: 12 } },
-      title: { display: true, text: title, color: c.ink, font: { size: 13, weight: '600' }, align: 'start' },
-      tooltip: { callbacks: { title: items => `Year ${items[0].label}`, label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}` } },
-    },
-    scales: {
-      x: { stacked, ticks: { color: c.text, font: { size: 10 } }, grid: { display: false }, title: { display: true, text: 'Year', color: c.text, font: { size: 10 } } },
-      y: { stacked, ticks: { color: c.text, font: { size: 10 }, callback: v => money(v) }, grid: { color: c.grid } },
-    },
-  };
+const deflate = x => (view.real ? (1 + view.infl / 100) ** -x : 1);
+/** [x, y] points: x in years (months are twelfths), y deflated when "today's dollars" is on. */
+const pts = (arr, perYear = 1) => arr.map((v, i) => { const x = (i + 1) / perYear; return [x, v * deflate(x)]; });
+const zoomRange = () => [view.from === 1 ? 0 : view.from - 0.5, view.to === view.years ? view.years + 0.5 : view.to + 0.5];
+
+function common(r) {
+  return { startYear: r.summary.start_year, xMax: r.summary.years + 0.5, zoom: zoomRange(), side: view.side, fmt, money: fmtK };
 }
 
-// Dashed vertical line at a category index (break-even, principal crossover).
-const markerLine = {
-  id: 'marker',
-  afterDatasetsDraw(chart, _args, opts) {
-    if (!opts || opts.index == null) return;
-    const { ctx, chartArea: area, scales: { x } } = chart;
-    const px = x.getPixelForValue(opts.index);
-    if (!(px >= area.left && px <= area.right)) return;
-    ctx.save();
-    ctx.strokeStyle = opts.color; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-    ctx.beginPath(); ctx.moveTo(px, area.top); ctx.lineTo(px, area.bottom); ctx.stroke();
-    ctx.setLineDash([]); ctx.fillStyle = opts.text; ctx.font = '600 11px Inter, sans-serif';
-    const w = ctx.measureText(opts.label).width;
-    ctx.fillText(opts.label, px + 6 + w > area.right ? px - w - 6 : px + 6, area.top + 14);
-    ctx.restore();
-  },
-};
-
-const line = (label, data, color, extra = {}) =>
-  ({ label, data, borderColor: color, backgroundColor: color, pointRadius: 0, pointHoverRadius: 4, borderWidth: 2, tension: 0.25, ...extra });
+function breakevenNote(r) {
+  const m = r.summary.breakeven_month;
+  if (!m) return null;
+  return x => (Math.ceil(x - 1e-6) === Math.ceil(m / 12)
+    ? 'Break-even: from here on, the home equity left after selling costs, plus what the buyer invested, stays above what the renter invested.'
+    : '');
+}
 
 function netWorthChart(id, r) {
-  const c = colors(), o = baseOptions('Net worth over time');
-  // Year k's point sits at index k-1.
-  o.plugins.marker = r.summary.breakeven_month
-    ? { index: Math.max(0, r.summary.breakeven_month / 12 - 1), color: c.danger, text: c.ink, label: `Break-even: year ${r.summary.breakeven_year}` }
-    : null;
-  makeChart(id, {
-    type: 'line', plugins: [markerLine],
-    data: { labels: r.charts.year_labels, datasets: [
-      line('Buy', r.charts.net_worth_buy, c.buy),
-      line('Rent and invest', r.charts.net_worth_rent, c.rent, { borderDash: [6, 3] }),
-    ] },
-    options: o,
-  });
+  const c = palette(), s = r.summary;
+  const m = view.monthly;
+  const buy = m ? pts(r.charts.monthly.net_worth_buy, 12) : pts(r.charts.net_worth_buy);
+  const rent = m ? pts(r.charts.monthly.net_worth_rent, 12) : pts(r.charts.net_worth_rent);
+  draw(id, yearOption({
+    ...common(r), slider: true,
+    title: `Net worth over time${view.real ? ' (today’s dollars)' : ''}`,
+    series: [
+      { name: 'Buy', data: buy, color: c.series[0], side: 'buy' },
+      { name: 'Rent and invest', data: rent, color: c.series[1], dash: true, side: 'rent' },
+    ],
+    markLines: s.breakeven_month ? [{ x: s.breakeven_month / 12, label: `Break-even: year ${s.breakeven_year}` }] : [],
+    note: breakevenNote(r),
+  }), { group: true });
 }
 
-const bar = (label, data, color, c, stack) =>
-  ({ label, data, backgroundColor: color, borderColor: c.surface, borderWidth: 1, borderRadius: 2, stack });
+/** Keep the points on one side of zero; a point next to that side becomes 0 so the area closes. */
+const side = (data, on) => data.map(([x, y], i) => [x,
+  on(y) ? y : (data[i - 1] && on(data[i - 1][1])) || (data[i + 1] && on(data[i + 1][1])) ? 0 : null]);
+
+function gapChart(id, r) {
+  const c = palette();
+  const m = view.monthly;
+  const buy = m ? r.charts.monthly.net_worth_buy : r.charts.net_worth_buy;
+  const rent = m ? r.charts.monthly.net_worth_rent : r.charts.net_worth_rent;
+  const data = pts(buy.map((v, i) => v - rent[i]), m ? 12 : 1);
+  draw(id, yearOption({
+    ...common(r),
+    title: 'How far buying is ahead (below zero, renting is ahead)',
+    hideZero: true,
+    // Two areas split at zero, so each side keeps its own colour and legend entry.
+    series: [
+      { name: 'Buying ahead', data: side(data, y => y > 0), kind: 'area', color: c.gapBuy },
+      { name: 'Renting ahead', data: side(data, y => y <= 0), kind: 'area', color: c.gapRent },
+    ],
+    note: breakevenNote(r),
+  }), { group: true });
+}
+
+const SENS = [
+  ['home_appreciation', 'Home appreciation', 1, 'pt'],
+  ['invest_return', 'Investment return', 1, 'pt'],
+  ['mortgage_rate', 'Mortgage rate', 1, 'pt'],
+  ['rent_inflation', 'Rent growth', 1, 'pt'],
+  ['monthly_rent', 'Rent', 0.1, 'rel'],
+  ['home_price', 'Home price', 0.1, 'rel'],
+  ['property_tax_rate', 'Property tax rate', 0.5, 'pt'],
+  ['maintenance_pct', 'Maintenance', 0.5, 'pt'],
+  ['selling_costs_pct', 'Selling costs', 2, 'pt'],
+  ['down_payment_pct', 'Down payment', 10, 'pt'],
+];
+
+/** Move each input down and up by its step, keep the rest, and see how the end result moves. */
+function sensitivity(values) {
+  const base = analyze(values).result.summary.difference;
+  return SENS.map(([k, label, step, kind]) => {
+    const v = Number(values[k]), { min, max } = INPUTS[k];
+    const lo = Math.max(min, kind === 'rel' ? v * (1 - step) : v - step);
+    const hi = Math.min(max, kind === 'rel' ? v * (1 + step) : v + step);
+    const at = x => { const o = analyze({ ...values, [k]: x }); return o.ok ? o.result.summary.difference - base : 0; };
+    const txt = x => (kind === 'rel' ? fmtK(x) : `${Math.round(x * 100) / 100}%`);
+    return { label, low: Math.round(at(lo)), high: Math.round(at(hi)), lowText: txt(lo), highText: txt(hi) };
+  }).sort((a, b) => Math.max(Math.abs(b.low), Math.abs(b.high)) - Math.max(Math.abs(a.low), Math.abs(a.high)));
+}
 
 const TAB_RENDER = {
   overview(r) { netWorthChart('chartOverview', r); },
   networth(r) {
-    const c = colors();
+    const c = palette();
     netWorthChart('chartNetWorth', r);
-    makeChart('chartHomeVsMortgage', {
-      type: 'line',
-      data: { labels: r.charts.year_labels, datasets: [
-        line('Home value', r.charts.home_value, c.rent),
-        line('Loan balance', r.charts.mortgage_balance, c.danger),
-        line('Equity', r.charts.equity, c.buy, { fill: true, backgroundColor: c.buy + '22' }),
-      ] },
-      options: baseOptions('Home value, loan balance and equity'),
-    });
+    gapChart('chartGap', r);
+    draw('chartHomeVsMortgage', yearOption({
+      ...common(r), title: 'Home value, loan balance and equity',
+      series: [
+        { name: 'Home value', data: pts(r.charts.home_value), color: c.series[2] },
+        { name: 'Loan balance', data: pts(r.charts.mortgage_balance), color: c.series[1], dash: true },
+        { name: 'Equity', data: pts(r.charts.equity), kind: 'area', color: c.series[0] },
+      ],
+    }), { group: true });
+    const rows = sensitivity(lastValues);
+    draw('chartSensitivity', tornadoOption({
+      title: 'Which inputs move the result most', rows, fmt: v => (v >= 0 ? '+' : '') + fmtK(v), money: fmtK,
+      lowName: 'Input lower', highName: 'Input higher',
+    }));
+    $('chartSensitivity').style.height = `${110 + rows.length * 30}px`;
+    resize(['chartSensitivity']);
   },
   costs(r) {
-    const c = colors();
-    makeChart('chartMonthlyCosts', {
-      type: 'line',
-      data: { labels: r.charts.year_labels, datasets: [
-        line('Owning', r.charts.monthly_cost_buy, c.buy),
-        line('Renting', r.charts.monthly_cost_rent, c.rent, { borderDash: [6, 3] }),
-      ] },
-      options: baseOptions('Average monthly cost, after tax savings', { money: fmt }),
-    });
+    const c = palette(), m = view.monthly;
+    draw('chartMonthlyCosts', yearOption({
+      ...common(r), title: `Monthly cost after tax savings${m ? '' : ' (yearly average)'}${view.real ? ', today’s dollars' : ''}`,
+      series: [
+        { name: 'Owning', data: m ? pts(r.charts.monthly.cost_buy, 12) : pts(r.charts.monthly_cost_buy), color: c.series[0], side: 'buy' },
+        { name: 'Renting', data: m ? pts(r.charts.monthly.cost_rent, 12) : pts(r.charts.monthly_cost_rent), color: c.series[1], dash: true, side: 'rent' },
+      ],
+    }), { group: true });
     const parts = [
-      ['Principal and interest', b => b.pi], ['Property tax', b => b.property_tax],
+      ['Interest', b => b.interest], ['Principal', b => b.principal], ['Property tax', b => b.property_tax],
       ['Insurance', b => b.insurance], ['HOA and utilities', b => b.hoa + b.utilities],
-      ['Maintenance', b => b.maintenance], ['PMI', b => b.pmi], ['Tax savings', b => -b.tax_benefit],
+      ['Maintenance', b => b.maintenance], ['PMI', b => b.pmi],
     ];
-    const datasets = parts
-      .map(([label, f], i) => ({ type: 'bar', ...bar(label, r.annual_buyer.map(b => Math.round(f(b) / 12)), c.series[i], c, 'own') }))
-      .filter(d => d.data.some(v => v !== 0));
-    datasets.push({ type: 'line', label: 'Rent', data: r.charts.monthly_cost_rent.map(Math.round), borderColor: c.ink,
-      backgroundColor: c.ink, borderDash: [4, 3], borderWidth: 2, pointRadius: 0, stack: 'rent' });
-    makeChart('chartCostBreakdown', {
-      type: 'bar', data: { labels: r.charts.year_labels, datasets },
-      options: baseOptions('Where each month of owning goes (yearly average)', { money: fmt, stacked: true }),
-    });
+    const series = parts
+      .map(([name, f], i) => ({ name, kind: 'area', stack: 'own', side: 'buy', color: c.series[i], data: pts(r.annual_buyer.map(b => f(b) / 12)) }))
+      .filter(s => s.data.some(([, v]) => v !== 0));
+    series.push({ name: 'Owning after tax savings', data: pts(r.annual_buyer.map(b => b.total / 12)), color: c.ink, side: 'buy', z: 5 });
+    series.push({ name: 'Rent', data: pts(r.charts.monthly_cost_rent), color: c.text, dash: true, side: 'rent', z: 5 });
+    draw('chartCostBreakdown', yearOption({ ...common(r), title: 'Where each month of owning goes (yearly average)', series }), { group: true });
   },
   loan() { renderLoan(); },
   taxes(r) {
-    const c = colors();
-    const datasets = [bar('Federal tax saved', r.charts.tax_savings, c.series[2], c)];
-    if (r.charts.pmi_payments.some(v => v > 0)) datasets.push(bar('PMI paid', r.charts.pmi_payments, c.series[1], c));
-    makeChart('chartTaxPMI', { type: 'bar', data: { labels: r.charts.year_labels, datasets }, options: baseOptions('Tax savings and PMI by year') });
+    const c = palette();
+    const series = [{ name: 'Federal tax saved', kind: 'bar', data: pts(r.charts.tax_savings), color: c.series[2] }];
+    if (r.charts.pmi_payments.some(v => v > 0)) series.push({ name: 'PMI paid', kind: 'bar', data: pts(r.charts.pmi_payments), color: c.series[1] });
+    draw('chartTaxPMI', yearOption({ ...common(r), title: 'Tax savings and PMI by year', series }), { group: true });
   },
   years() {},
 };
 
 function renderTab(name) {
-  if (!lastResult || rendered.has(name)) return;
-  rendered.add(name);
-  TAB_RENDER[name](lastResult);
+  if (!lastResult) return;
+  if (!rendered.has(name)) { rendered.add(name); TAB_RENDER[name](lastResult); }
+  resize([...$('panel-' + name).querySelectorAll('.chart')].map(e => e.id));
 }
+
+/** Filters changed: redraw the open tab now, the others when they open. */
+function refreshCharts() { rendered = new Set(); renderTab(activeTab); }
+
+// ── Filters ───────────────────────────────────────────────────────
+function setupFilters(years) {
+  if (view.years !== years) { view.years = years; view.from = 1; view.to = years; }
+  const opts = () => Array.from({ length: years }, (_, i) => Object.assign(document.createElement('option'), { value: i + 1, textContent: i + 1 }));
+  $('fFrom').replaceChildren(...opts()); $('fTo').replaceChildren(...opts());
+  $('fFrom').value = view.from; $('fTo').value = view.to;
+}
+
+$('fFrom').addEventListener('change', e => { view.from = Number(e.target.value); if (view.to < view.from) { view.to = view.from; $('fTo').value = view.to; } refreshCharts(); });
+$('fTo').addEventListener('change', e => { view.to = Number(e.target.value); if (view.from > view.to) { view.from = view.to; $('fFrom').value = view.from; } refreshCharts(); });
+$('fSide').addEventListener('change', e => { view.side = e.target.value; refreshCharts(); });
+document.querySelectorAll('[data-fview]').forEach(b => b.addEventListener('click', () => {
+  view.monthly = b.dataset.fview === 'month';
+  document.querySelectorAll('[data-fview]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  refreshCharts();
+}));
+$('fReal').addEventListener('change', e => { view.real = e.target.checked; refreshCharts(); showReadout(hoverYear ?? pinnedYear); });
+$('fInfl').addEventListener('input', e => {
+  const v = Number(e.target.value);
+  const ok = e.target.value !== '' && v >= 0 && v <= 15;
+  e.target.closest('.tool').classList.toggle('has-error', !ok);
+  if (!ok) return;
+  view.infl = v;
+  if (view.real) { refreshCharts(); showReadout(hoverYear ?? pinnedYear); }
+});
+$('btnResetFilters').addEventListener('click', () => {
+  Object.assign(view, { from: 1, to: view.years, monthly: false, side: 'both', real: false });
+  $('fFrom').value = 1; $('fTo').value = view.years; $('fSide').value = 'both'; $('fReal').checked = false;
+  document.querySelectorAll('[data-fview]').forEach(x => x.setAttribute('aria-pressed', x.dataset.fview === 'year'));
+  refreshCharts();
+});
+
+// ── Tracing a year across charts, tables and the readout ─────────
+setHandlers({
+  hover: x => setHover(x == null ? null : Math.max(1, Math.ceil(x - 1e-6))),
+  pin: () => { if (hoverYear) pinYear(hoverYear === pinnedYear ? null : hoverYear); },
+  zoom: (start, end) => {
+    view.from = Math.min(view.years, Math.max(1, Math.round(start + 0.5)));
+    view.to = Math.max(view.from, Math.min(view.years, Math.round(end - 0.5)));
+    $('fFrom').value = view.from; $('fTo').value = view.to;
+    rendered = new Set([activeTab]);   // other tabs pick up the range when opened
+  },
+});
+
+function markRows(cls, year) {
+  document.querySelectorAll('tr.' + cls).forEach(tr => tr.classList.remove(cls));
+  if (year) document.querySelectorAll(`tr[data-year="${year}"]`).forEach(tr => tr.classList.add(cls));
+}
+
+function setHover(year) {
+  if (year === hoverYear) return;
+  hoverYear = year;
+  markRows('row-hover', year);
+  showReadout(year ?? pinnedYear);
+}
+
+function showReadout(year) {
+  const box = $('yearReadout');
+  const r = lastResult;
+  if (!r || !year || year > r.summary.years) {
+    box.textContent = 'Point at any chart to trace a year across charts and tables. Click to pin it and see where every dollar went.';
+    return;
+  }
+  const i = year - 1, d = deflate(year);
+  const buy = r.charts.net_worth_buy[i] * d, rent = r.charts.net_worth_rent[i] * d;
+  const gap = buy - rent;
+  const parts = [
+    ['Buy', fmtK(buy)], ['Rent', fmtK(rent)],
+    [gap >= 0 ? 'Buying ahead by' : 'Renting ahead by', fmtK(Math.abs(gap))],
+    ['Owning', fmt(r.charts.monthly_cost_buy[i] * d) + '/mo'], ['Renting', fmt(r.charts.monthly_cost_rent[i] * d) + '/mo'],
+  ];
+  box.replaceChildren(
+    Object.assign(document.createElement('strong'), { textContent: `Year ${year} (${r.summary.start_year + i})${view.real ? ', today’s dollars' : ''}` }),
+    ...parts.map(([k, v]) => {
+      const s = document.createElement('span');
+      s.append(k + ' ', Object.assign(document.createElement('b'), { textContent: v }));
+      return s;
+    }),
+    Object.assign(document.createElement('span'), { className: 'readout-hint', textContent: pinnedYear === year ? 'Pinned' : 'Click to pin' }),
+  );
+}
+
+function pinYear(year) {
+  pinnedYear = year;
+  markRows('row-pin', year);
+  const panel = $('yearPanel');
+  if (!year || !lastResult || year > lastResult.summary.years) { panel.classList.add('hidden'); pinnedYear = null; showReadout(hoverYear); return; }
+  const r = lastResult, i = year - 1, b = r.annual_buyer[i], rn = r.annual_renter[i];
+  const sell = r.charts.home_value[i] * r.summary.selling_costs_pct / 100;
+  $('yearPanelTitle').textContent = `Year ${year} (${r.summary.start_year + i}): where every dollar went`;
+  const table = (title, rows, perMonth = true) => {
+    const t = document.createElement('table');
+    t.className = 'breakdown';
+    t.createCaption().textContent = title;
+    const head = t.createTHead().insertRow();
+    for (const h of perMonth ? ['', 'Year', 'Per month'] : ['', 'Amount']) head.append(Object.assign(document.createElement('th'), { textContent: h, scope: 'col' }));
+    const body = t.createTBody();
+    for (const [label, v, total] of rows) {
+      if (v === 0 && !total) continue;
+      const tr = body.insertRow();
+      if (total) tr.className = 'total';
+      tr.append(Object.assign(document.createElement('th'), { scope: 'row', textContent: label }));
+      tr.insertCell().textContent = fmt(v);
+      if (perMonth) tr.insertCell().textContent = fmt(v / 12);
+    }
+    return t;
+  };
+  const diff = b.total - rn.total;
+  $('yearPanelBody').replaceChildren(
+    table('Owning', [
+      ['Interest', b.interest], ['Principal (builds equity)', b.principal], ['Property tax', b.property_tax],
+      ['Insurance', b.insurance], ['HOA', b.hoa], ['Extra utilities', b.utilities], ['Maintenance', b.maintenance],
+      ['PMI', b.pmi], ['Federal tax saved', -b.tax_benefit], ['Total', b.total, true],
+    ]),
+    table('Renting', [['Rent', rn.rent], ['Renters insurance', rn.insurance], ['Total', rn.total, true]]),
+    table('Net worth at year end', [
+      ['Home value', r.charts.home_value[i]], ['Loan balance', -r.charts.mortgage_balance[i]],
+      [`Selling costs (${r.summary.selling_costs_pct}%)`, -sell],
+      ['Buyer’s investments', r.charts.buyer_portfolio[i]],
+      ['Buyer net worth', r.charts.net_worth_buy[i], true],
+      ['Renter net worth (investments)', r.charts.net_worth_rent[i], true],
+    ], false),
+  );
+  $('yearPanelNote').textContent = `${diff > 0 ? `Owning cost ${fmt(diff)} more than renting this year, so the renter invested that difference.` : `Owning cost ${fmt(-diff)} less than renting this year, so the buyer invested that difference.`} Amounts are in the dollars of each year.`;
+  panel.classList.remove('hidden');
+  showReadout(year);
+}
+$('btnCloseYear').addEventListener('click', () => pinYear(null));
 
 // ── Tables ────────────────────────────────────────────────────────
 function buildTable(id, rows, cols) {
@@ -414,6 +570,7 @@ function buildTable(id, rows, cols) {
   const body = tbl.createTBody();
   for (const row of rows) {
     const tr = body.insertRow();
+    if (row.year != null) tr.dataset.year = row.year;
     for (const [, key, kind] of cols) {
       const v = row[key];
       tr.insertCell().textContent = kind === 'money' ? fmt(v) : kind === 'pct' ? Math.round(v * 100) + '%' : v;
@@ -476,8 +633,11 @@ function renderResults(r) {
   renderTakeaways(r);
   renderChips(lastValues);
   initLoan(lastValues, s);
-  resetCharts();
+  setupFilters(s.years);
+  rendered = new Set();   // charts update in place
   selectTab(activeTab);
+  pinYear(pinnedYear && pinnedYear <= s.years ? pinnedYear : null);
+  markRows('row-hover', null);
 }
 
 function renderTakeaways(r) {
@@ -540,6 +700,6 @@ $('btnExportTXT').addEventListener('click', () => {
 });
 
 // ── Start ─────────────────────────────────────────────────────────
-setupLoan({ chart: makeChart, colors, baseOptions, markerLine, line, bar, fmt, fmtK, download });
+setupLoan({ fmt, fmtK, download });
 refreshLabels();
 loadFromUrl();

@@ -1,6 +1,6 @@
 # HomeDecide: Review and Expansion Plan
 
-Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Phase 3 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
+Reviewed: 2026-12-19. Layout redesign added 2026-12-20. Phase 1 done 2026-12-21; D1 to D4 decided (defaults). Phase 2 done 2026-12-24. Phase 3 done 2026-12-24. Phase 4 done 2026-12-24. Covers `app/engine.py`, `app/static/js/app.js`, `app/templates/index.html`.
 
 ## 1. Fixed in this pass
 
@@ -108,7 +108,10 @@ Planned items:
 - **Refinance check:** new rate and closing costs, giving monthly savings, break-even month and lifetime interest change.
 - **Later:** ARM (adjustable rate) with caps and reset assumptions.
 
-### Phase 4: Interactive, traceable charts
+### Phase 4: Interactive, traceable charts. Done 2026-12-24
+
+**Status:** done. All charts moved from Chart.js to ECharts (D2), served from `app/static/vendor/echarts/` (the 715 KB "common" build, gzipped to about 240 KB by the app; Apache-2.0 licence and notice included). Shared chart code is in `app/static/js/charts.js`. Every year chart uses one x axis in years (months are twelfths), so the crosshair, tooltip and zoom follow the pointer across charts. Hovering a year updates a readout and highlights that year's rows in every table; clicking pins it and opens a "where every dollar went" panel. One filter row (year range, yearly or monthly, buying/renting/both, today's dollars at a chosen inflation rate) applies to all tabs; the net-worth charts also have a drag-to-zoom range slider. Legend entries hide and show series. Each chart has a table view and a save-image button. New views: net-worth gap (two colours split at zero), where each month of owning goes (stacked area), and a sensitivity chart. Live updates (D4 b) are an "Update as I type" switch in the edit panel, off by default, and charts update in place. Tests: `npm test` (56) and `python -m pytest` (10).
+
 
 - **Live updates:** recalculate as sliders move (debounced), update charts in place instead of rebuilding.
 - **Traceable:** one crosshair across every chart. Hover a year anywhere and all charts, cards and the table row for that year highlight together. Click a year to pin it and open a "Year N breakdown" panel (where every dollar went).

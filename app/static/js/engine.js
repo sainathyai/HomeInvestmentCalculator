@@ -162,7 +162,7 @@ export function calculate(p) {
       homeValue *= 1 + gHome;
       yrInterest += interest;
       yrPmi += pmi;
-      months.push({ month, interest, principal, pmi, maintenance });
+      months.push({ month, interest, principal, pmi, maintenance, hv: homeValue, bal: balance });
     }
 
     // The year's tax saving, credited in the same year.
@@ -174,7 +174,7 @@ export function calculate(p) {
     const benefit = tax.saving / 12;
 
     // Pass 2: cash flows and portfolios. Whoever pays less in a month invests the difference.
-    const yb = { pi: 0, property_tax: 0, insurance: 0, hoa: 0, maintenance: 0, pmi: 0, utilities: 0, tax_benefit: 0, total: 0 };
+    const yb = { interest: 0, principal: 0, pi: 0, property_tax: 0, insurance: 0, hoa: 0, maintenance: 0, pmi: 0, utilities: 0, tax_benefit: 0, total: 0 };
     const yr = { rent: 0, insurance: 0, total: 0 };
     for (const m of months) {
       const pi = m.interest + m.principal;
@@ -186,12 +186,13 @@ export function calculate(p) {
       else buyerPortfolio += rentCost - buyCost;
 
       cumInterest += m.interest; cumPrincipal += m.principal; cumPmi += m.pmi; cumTaxSaving += benefit;
-      Object.entries({ pi, property_tax: propertyTaxYr / 12, insurance: insuranceYr / 12, hoa,
+      Object.entries({ interest: m.interest, principal: m.principal, pi, property_tax: propertyTaxYr / 12, insurance: insuranceYr / 12, hoa,
         maintenance: m.maintenance, pmi: m.pmi, utilities, tax_benefit: benefit, total: buyCost })
         .forEach(([k, v]) => { yb[k] += v; });
       yr.rent += rent; yr.insurance += rentersInsYr / 12; yr.total += rentCost;
 
-      monthly.push({ ...m, buyCost, rentCost, benefit, buyerPortfolio, renterPortfolio });
+      const nwBuy = m.hv - m.bal - m.hv * sellPct + buyerPortfolio;
+      monthly.push({ ...m, buyCost, rentCost, benefit, buyerPortfolio, renterPortfolio, nwBuy });
     }
 
     // Year-end values (home value and balance are now at the end of the year)
@@ -261,6 +262,13 @@ export function calculate(p) {
     monthly_cost_rent: annualRenter.map(r => r2(r.total / 12)),
     tax_savings: annualTax.map(r => r.saving),
     pmi_payments: col(m => r2(m.pmiYr)),
+    // One entry per month, for the monthly view
+    monthly: {
+      net_worth_buy: monthly.map(m => r0(m.nwBuy)),
+      net_worth_rent: monthly.map(m => r0(m.renterPortfolio)),
+      cost_buy: monthly.map(m => r2(m.buyCost)),
+      cost_rent: monthly.map(m => r2(m.rentCost)),
+    },
   };
 
   return { summary, charts, annual_buyer: annualBuyer, annual_renter: annualRenter, annual_tax: annualTax };
