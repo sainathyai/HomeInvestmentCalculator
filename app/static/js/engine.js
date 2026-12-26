@@ -133,6 +133,7 @@ export function calculate(p, paths = null) {
   let assessed = price;
   let balance = loan;
   let renterPortfolio = downPayment + closingCosts;  // renter invests what the buyer paid up front
+  let renterAdded = 0;                                // monthly savings the renter invested since
   let buyerPortfolio = 0;
   let insuranceYr = p.home_insurance_yr;
   let rentersInsYr = p.renters_insurance_yr;
@@ -194,7 +195,7 @@ export function calculate(p, paths = null) {
       const rentCost = rent + rentersInsYr / 12;
       renterPortfolio *= 1 + gInvestY;
       buyerPortfolio *= 1 + gInvestY;
-      if (buyCost > rentCost) renterPortfolio += buyCost - rentCost;
+      if (buyCost > rentCost) { renterPortfolio += buyCost - rentCost; renterAdded += buyCost - rentCost; }
       else buyerPortfolio += rentCost - buyCost;
 
       cumInterest += m.interest; cumPrincipal += m.principal; cumPmi += m.pmi; cumTaxSaving += benefit;
@@ -204,7 +205,7 @@ export function calculate(p, paths = null) {
       yr.rent += rent; yr.insurance += rentersInsYr / 12; yr.total += rentCost;
 
       const nwBuy = m.hv - m.bal - m.hv * sellPct + buyerPortfolio;
-      monthly.push({ ...m, buyCost, rentCost, benefit, buyerPortfolio, renterPortfolio, nwBuy });
+      monthly.push({ ...m, buyCost, rentCost, benefit, buyerPortfolio, renterPortfolio, renterAdded, nwBuy });
     }
 
     // Year-end values (home value and balance are now at the end of the year)
@@ -264,6 +265,7 @@ export function calculate(p, paths = null) {
     net_worth_buy: col(m => r2(m.buyNW)),
     net_worth_rent: col(m => r2(m.rentNW)),
     buyer_portfolio: col(m => r2(m.buyerPortfolio)),
+    renter_added: col(m => r2(m.renterAdded)),   // monthly savings invested to date (excludes the start)
     home_value: col(m => r2(m.homeValue)),
     mortgage_balance: col(m => r2(m.balance)),
     equity: col(m => r2(m.equity)),

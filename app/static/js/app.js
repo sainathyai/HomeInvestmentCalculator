@@ -613,7 +613,10 @@ function pinYear(year) {
       [`Selling costs (${r.summary.selling_costs_pct}%)`, -sell],
       ['Buyer’s investments', r.charts.buyer_portfolio[i]],
       ['Buyer net worth', r.charts.net_worth_buy[i], true],
-      ['Renter net worth (investments)', r.charts.net_worth_rent[i], true],
+      ['Renter: down payment + closing costs invested', r.summary.down_payment_amt + r.summary.closing_costs_amt],
+      ['Renter: monthly savings invested', r.charts.renter_added[i]],
+      ['Renter: investment growth', r.charts.net_worth_rent[i] - r.summary.down_payment_amt - r.summary.closing_costs_amt - r.charts.renter_added[i]],
+      ['Renter net worth', r.charts.net_worth_rent[i], true],
     ], false),
   );
   $('yearPanelNote').textContent = `${diff > 0 ? `Owning cost ${fmt(diff)} more than renting this year, so the renter invested that difference.` : `Owning cost ${fmt(-diff)} less than renting this year, so the buyer invested that difference.`} Amounts are in the dollars of each year.`;

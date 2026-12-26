@@ -198,3 +198,19 @@ test('monthly series line up with the yearly ones', () => {
   const b = r.annual_buyer[0];
   near(b.interest + b.principal, b.pi, 1);
 });
+
+test('renter starts by investing the down payment and closing costs', () => {
+  // Rent far above owning costs: the renter never adds savings, and with 0% return the portfolio
+  // stays exactly at what the buyer paid up front.
+  const r = run({ monthly_rent: 50000, invest_return: 0, years: 3 });
+  const upfront = r.summary.down_payment_amt + r.summary.closing_costs_amt;
+  assert.equal(upfront, 350000 * 0.2 + 350000 * 0.03);
+  r.charts.net_worth_rent.forEach(v => near(v, upfront, 0.01));
+  r.charts.renter_added.forEach(v => assert.equal(v, 0));
+  // With growth, the start compounds: one year at 7% on the up-front amount
+  const g = run({ monthly_rent: 50000, invest_return: 7, years: 1 });
+  near(g.charts.net_worth_rent[0], upfront * 1.07, 1);
+  // Normal case: net worth = start + savings added + growth (growth >= 0 at a positive return)
+  const n = run({});
+  n.charts.net_worth_rent.forEach((v, i) => assert.ok(v >= upfront + n.charts.renter_added[i] - 1));
+});
