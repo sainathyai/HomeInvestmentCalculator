@@ -78,6 +78,10 @@ gcloud run deploy homedecide \
 
 ---
 
+## Defaults
+
+The form starts from current-market defaults aimed at active buyers and sellers ($500k home, 7.21% rate, 2% property tax, $2,600 rent). Sources and the link-version rule are in [docs/DEFAULTS.md](docs/DEFAULTS.md).
+
 ## Project Structure
 
 ```

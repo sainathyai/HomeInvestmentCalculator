@@ -7,15 +7,21 @@ const num = (def, min, max, label) => ({ type: 'num', def, min, max, label });
 const int = (def, min, max, label) => ({ type: 'int', def, min, max, label });
 const choice = (def, choices, label) => ({ type: 'choice', def, choices, label });
 
-/** Every input: default, allowed range and label (used for errors). Percent inputs are in percent. */
+/**
+ * Every input: default, allowed range and label (used for errors). Percent inputs are in percent.
+ * Market defaults (set 2026-12-25; see docs/DEFAULTS.md): $500k home, 7.21% rate (Freddie Mac,
+ * Dec 24 2026), 2% property tax (new construction and MUD areas), $2,600 rent for a $500k home.
+ * Changing a default changes what links mean: bump LINK_VERSION and record the old values in
+ * state.js LEGACY_DEFAULTS.
+ */
 export const INPUTS = {
-  home_price:           num(350000, 10000, 20000000, 'Home price'),
+  home_price:           num(500000, 10000, 20000000, 'Home price'),
   down_payment_pct:     num(20, 0, 100, 'Down payment'),
-  mortgage_rate:        num(6.4, 0, 20, 'Mortgage rate'),
+  mortgage_rate:        num(7.21, 0, 20, 'Mortgage rate'),
   loan_years:           choice('30', ['10', '15', '20', '30'], 'Loan term'),
   pmi_rate:             num(0.5, 0, 3, 'PMI rate'),
   pmi_removal:          choice('78', ['78', '80'], 'PMI removal'),
-  property_tax_rate:    num(3.0, 0, 10, 'Property tax rate'),
+  property_tax_rate:    num(2.0, 0, 10, 'Property tax rate'),
   assessment_cap_pct:   num(0, 0, 50, 'Assessment cap'),
   home_insurance_yr:    num(3000, 0, 100000, 'Home insurance'),
   insurance_inflation:  num(3.0, 0, 20, 'Insurance growth'),
@@ -23,7 +29,7 @@ export const INPUTS = {
   hoa_inflation:        num(3.0, 0, 20, 'HOA and utilities growth'),
   maintenance_pct:      num(1.0, 0, 5, 'Maintenance'),
   utilities_premium:    num(0, 0, 5000, 'Extra utilities'),
-  monthly_rent:         num(2200, 1, 100000, 'Monthly rent'),
+  monthly_rent:         num(2600, 1, 100000, 'Monthly rent'),
   rent_inflation:       num(3.0, 0, 20, 'Rent growth'),
   renters_insurance_yr: num(250, 0, 10000, 'Renters insurance'),
   home_appreciation:    num(3.5, -10, 20, 'Home appreciation'),

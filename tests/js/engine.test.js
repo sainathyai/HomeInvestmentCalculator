@@ -5,7 +5,10 @@ import { incomeTax, marginalRate, saltCap, pmiDeductibleShare, ownerTaxSaving } 
 import { analyze, calculate, defaults, validate, monthlyPayment } from '../../app/static/js/engine.js';
 
 const near = (a, b, tol = 1, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`);
-const run = (over = {}) => calculate(validate({ ...defaults(), start_year: 2026, ...over }).values);
+import { LEGACY_DEFAULTS } from '../../app/static/js/state.js';
+// Hand-checked figures below were worked out on the first defaults; pin them so they stay valid.
+const OLD = LEGACY_DEFAULTS[1];
+const run = (over = {}) => calculate(validate({ ...defaults(), ...OLD, start_year: 2026, ...over }).values);
 
 const SCENARIOS = {
   base: {},

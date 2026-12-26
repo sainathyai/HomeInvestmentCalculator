@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amortize, crossover, byYear, loanOption, compareLoans, refinance } from '../../app/static/js/loan.js';
 import { calculate, defaults, validate } from '../../app/static/js/engine.js';
+import { LEGACY_DEFAULTS } from '../../app/static/js/state.js';
 
 const near = (a, b, tol = 0.01, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`);
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 const BASE = { principal: 280000, rate: 6.4, months: 360 };
 
 test('schedule matches the analysis engine', () => {
-  const r = calculate(validate({ ...defaults(), start_year: 2026 }).values);
+  const r = calculate(validate({ ...defaults(), ...LEGACY_DEFAULTS[1], start_year: 2026 }).values);
   const s = amortize(BASE);
   near(s.payment, r.summary.mortgage_payment, 0.01);
   near(s.totalInterest, r.summary.total_interest, 1);

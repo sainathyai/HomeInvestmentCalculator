@@ -98,7 +98,7 @@ test('bad stored data loads as empty', () => {
 });
 
 test('input diff lists only changed fields with labels', () => {
-  const d = inputDiff({ home_price: '350000', mortgage_rate: '6.4' }, { home_price: 400000, years: 20 });
+  const d = inputDiff({ home_price: '500000', mortgage_rate: '7.21' }, { home_price: 400000, years: 20 });
   assert.deepEqual(d.map(x => x.key), ['home_price', 'years']);
   assert.equal(d[0].label, 'Home price');
 });

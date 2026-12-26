@@ -101,3 +101,21 @@ def test_scenarios_report_and_range_present():
     for marker in (b'id="saveForm"', b'id="scenarioList"', b'id="cmpA"', b'id="cmpB"', b'id="chartScenarios"',
                    b'id="chartRange"', b'id="sdHome"', b'id="btnExportPDF"', b'id="btnCopyLink"', b'id="report"'):
         assert marker in r.data
+
+
+def test_form_starting_values_match_engine_defaults():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "app"
+    html = (root / "templates/index.html").read_text(encoding="utf-8")
+    engine = (root / "static/js/engine.js").read_text(encoding="utf-8")
+    defaults = {k: float(v) for k, v in re.findall(r"^  ([a-z_]+):\s+(?:num|int)\(([\d.]+),", engine, re.M)}
+    inputs = re.findall(r"<input[^>]*>", html)
+    checked = 0
+    for tag in inputs:
+        name = re.search(r'name="([a-z_]+)"', tag)
+        value = re.search(r'value="([^"]*)"', tag)
+        if name and value and name.group(1) in defaults:
+            assert float(value.group(1)) == defaults[name.group(1)], name.group(1)
+            checked += 1
+    assert checked >= 20
